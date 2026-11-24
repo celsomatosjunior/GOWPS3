@@ -268,6 +268,18 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**24/11/2026: recarga do módulo EDGE sem o caminho do canal, no padrão.**
+- `gow3_wws_exec.c`: os quatro GETs do módulo por job chamam direto `spu_overlay_get_unchanged` /
+  `spu_overlay_note_get` (GOW3_WWS_ATALHO, padrão ligado; 0 desliga). A/B no mesmo exe, 10 pares: us/job -0,71
+  (-2,9%, t ~3,3), 0 divergências; 1.200 s limpo. Exe local `exe_pd25`.
+- Avaliados e desligados: skin sem limites de resultado (A/B neutro); material e 07 36 (neutros, 23/11).
+  Operações SPU genéricas (fm/fma sob RZ, shufb, fcgt) já enxutas. Porte da D640 do otavix010: laço só 35%
+  casado com o do GOW3, adiado.
+- Duas quedas do RSX em 24/11 (Vulkan: INVALID_EXTERNAL_HANDLE e OUT_OF_DEVICE_MEMORY), uma delas sem nenhuma
+  mudança ligada: problema do RSX a investigar à parte.
+- Próximo: o resto do custo fixo por job no executor (entradas e esperas ~4,8 mil ciclos, volta ~3,9 mil).
+  Envio regular na terça 01/12.
+
 **23/11/2026: registro 03 18 no caminho direto, no padrão.**
 - Padrão: ps3recomp 35089848 (RZ) + ganchos locais `<trabalho>\edge_nativo` (caminho direto com 12 B e 03 18;
   quadro r1-368). Exe local `exe_pd24`: us/job 22,8, q/s reais 15,7 (330 s). Saves conferidos com o pd24
