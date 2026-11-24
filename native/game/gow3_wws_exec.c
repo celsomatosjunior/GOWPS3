@@ -85,6 +85,23 @@ static inline void dma(spu_context* c, uint32_t cmd, uint32_t lsa, uint32_t ea, 
     WR(c, CH_CMD, cmd);
 }
 
+/* GOW3_WWS_ATALHO (padrão ligado; 0 desliga): os GETs do módulo sem o caminho do canal (spu_wrch -> comando MFC -> diagnósticos): o mesmo
+ * teste de reenvio (spu_overlay_get_unchanged), a cópia do resto e o registro de sobreposição que o GET faz.
+ * As transferências são síncronas e a tag 1 já está completa, então o estado das tags não muda. Sem
+ * SPU_OVL_INCREMENTAL o teste devolve 0 e tudo é copiado e registrado, como no GET. A/B de 24/11 (10 pares,
+ * mesmo exe): -2,9% us/job, 0 divergências. */
+extern uint32_t spu_overlay_get_unchanged(spu_context*, uint32_t, const uint8_t*, const uint8_t*, uint32_t);
+extern void spu_overlay_note_get(spu_context*, uint32_t, const uint8_t*, uint32_t);
+static int s_atalho = -1;
+static inline void mod_get(spu_context* c, uint32_t lsa, uint32_t ea, uint32_t size)
+{
+    uint8_t* l = c->ls + lsa; const uint8_t* src = vm_base + ea;
+    const uint32_t k = spu_overlay_get_unchanged(c, ea, l, src, size);
+    if (k == size) return;
+    memcpy(l + k, src + k, size - k);
+    spu_overlay_note_get(c, ea + k, l + k, size - k);
+}
+
 /* espera de tag como o gerenciador a faz (máscara, atualização, leitura); devolve se veio o esperado */
 static SPU_THREAD_LOCAL int t_div;
 static SPU_THREAD_LOCAL uint32_t t_div_at, t_div_got, t_div_exp;   /* a primeira divergência: passo, lido, esperado */
@@ -217,10 +234,15 @@ static void g3w_body(spu_context* c)
     { t_step += 100; const uint32_t q = irq(c); if (q != 1) diverge(q, 1); }
     tagwait(c, 0, 0x100); tagwait(c, 0, 0x8);
     tagwait(c, 0, 0x8); tagwait(c, 0, 0x20);
-    dma(c, 0x40, 0x4000, MOD_EA, 0x4000, 1);
-    dma(c, 0x40, 0x8000, MOD_EA + 0x4000, 0x4000, 1);
-    dma(c, 0x40, 0xC000, MOD_EA + 0x8000, 0x4000, 1);
-    dma(c, 0x40, 0x10000, MOD_EA + 0xC000, 0x3000, 1);
+    if (s_atalho > 0 && g_spu_jobcap_live <= 0) {
+        mod_get(c, 0x4000, MOD_EA, 0x4000); mod_get(c, 0x8000, MOD_EA + 0x4000, 0x4000);
+        mod_get(c, 0xC000, MOD_EA + 0x8000, 0x4000); mod_get(c, 0x10000, MOD_EA + 0xC000, 0x3000);
+    } else {
+        dma(c, 0x40, 0x4000, MOD_EA, 0x4000, 1);
+        dma(c, 0x40, 0x8000, MOD_EA + 0x4000, 0x4000, 1);
+        dma(c, 0x40, 0xC000, MOD_EA + 0x8000, 0x4000, 1);
+        dma(c, 0x40, 0x10000, MOD_EA + 0xC000, 0x3000, 1);
+    }
     tagwait(c, 0, 0x20); tagwait(c, 0, 0x20);
     dma(c, 0x40, IN_LIST_LS, r->inl, 0xB0, 1);
     dma(c, 0x45, IN_LS, IN_LIST_LS, 0xB0, 1);
@@ -326,6 +348,7 @@ static int g3w_native(spu_context* c, uint32_t wid, uint32_t spu, uint32_t spurs
     if (!s_wids) {
         const char* e = getenv("GOW3_WWS_EXEC_WIDS");
         s_wids = e ? (uint32_t)strtoul(e, NULL, 16) : 0x700;
+        { const char* a = getenv("GOW3_WWS_ATALHO"); s_atalho = !(a && a[0] == '0'); }
         g3w_fix_init();
     }
     if (wid >= 32 || !(s_wids & (1u << wid)) || spu > 5) return -1;
