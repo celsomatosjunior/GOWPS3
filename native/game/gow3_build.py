@@ -502,6 +502,40 @@ def ppu_restrict_dir(args, state) -> str:
     return str(dst)
 
 
+def ppu_reg_locais_dir(args, state) -> str:
+    """--ppu-reg-locais <arquivo>: uma cópia do código PPU traduzido em que as funções listadas (func_XXXXXXXX, uma
+    por linha) guardam gpr/cr/xer/ctr/lr em variáveis locais (ps3recomp tools/ppu_reg_locals.py): os registradores
+    vão para o contexto só antes das chamadas, das saídas para o runtime e dos retornos, e voltam depois das
+    chamadas. Os campos de reserva (que outras threads limpam), fpr e vr ficam no contexto. Conferir as funções
+    antes com tools/ppu_rl_diff.py (as duas versões dos mesmos estados aleatórios)."""
+    src = Path(ppu_restrict_dir(args, state))
+    lista = getattr(args, "ppu_reg_locais", "")
+    if not lista:
+        return str(src)
+    sys.path.insert(0, str(Path(args.ps3recomp).resolve() / "tools"))
+    from ppu_reg_locals import localize_source
+    only = {l.split("#")[0].strip() for l in Path(lista).read_text(encoding="utf-8").splitlines()} - {""}
+    dst = src.parent / (src.name + "_rl")
+    dst.mkdir(exist_ok=True)
+    feitas = []
+    for f in src.iterdir():
+        if not f.is_file():
+            continue
+        g = dst / f.name
+        if f.suffix == ".cpp" and f.name.startswith("ppu_recomp_") and not f.name.endswith("table.cpp"):
+            t = f.read_text(encoding="utf-8", errors="surrogateescape")
+            novo, done = localize_source(t, only)
+            feitas += done
+            if not g.is_file() or g.read_text(encoding="utf-8", errors="surrogateescape") != novo:
+                g.write_text(novo, encoding="utf-8", errors="surrogateescape", newline="\n")
+        elif not g.is_file() or g.stat().st_mtime < f.stat().st_mtime:
+            shutil.copy2(f, g)
+    falta = sorted(only - set(feitas))
+    print(f"  --ppu-reg-locais: {dst} ({len(feitas)} funções em locais"
+          + (f"; fora: {', '.join(falta[:8])}{'...' if len(falta) > 8 else ''}" if falta else "") + ")")
+    return str(dst)
+
+
 def spu_simd(args, cm: Path):
     """O modelo dá -O2 e SPU_USE_DISPATCH_MT só às imagens da SPU_DIR, e nenhuma fonte SPU recebe SIMD além do
     SSE2: o spu_shufb do código traduzido fica no laço de 16 bytes e fa/fm/fma do SPU, uma faixa por vez (os
@@ -670,7 +704,7 @@ def step_projeto(args, work: Path, state: dict, progress):
     if missing:
         raise StepError("faltam ferramentas: " + ", ".join(missing) + " (winget install Kitware.CMake Ninja-build.Ninja)")
     cmd = ["cmake", "-S", proj, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-           f"-DPS3RECOMP_DIR={Path(args.ps3recomp).resolve()}", f"-DRECOMP_DIR={ppu_restrict_dir(args, state)}"] + cc
+           f"-DPS3RECOMP_DIR={Path(args.ps3recomp).resolve()}", f"-DRECOMP_DIR={ppu_reg_locais_dir(args, state)}"] + cc
     if args.spu_dir:
         cmd.append(f"-DSPU_DIR={spu_dir_projeto(args, proj)}")
     elif not args.sem_spu:
@@ -900,6 +934,8 @@ def main() -> int:
                     help="PGO do código SPU: 'gerar' instrumenta; um arquivo .profdata compila com o perfil")
     ap.add_argument("--ppu-restrict", action="store_true",
                     help="código PPU traduzido com o contexto __restrict. QUEBRA o jogo (05/11: fica preso antes da fase, a 72 flips/s): algum código depende do contexto visto por outro caminho. Só para investigar.")
+    ap.add_argument("--ppu-reg-locais", default="",
+                    help="arquivo com funções PPU (func_XXXXXXXX por linha) a traduzir com os registradores em variáveis locais")
     ap.add_argument("--ppu-avx2", action="store_true",
                     help="código PPU traduzido com -mavx2 -mfma (liga o caminho rápido de float do VMX)")
     ap.add_argument("--ppu-pgo", default="",
