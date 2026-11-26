@@ -268,6 +268,29 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**26/11/2026: registradores do PPU em variáveis locais nas funções quentes (+0,5 quadro real/s).**
+- Onde o PPU principal gasta o tempo no combate (perfil por amostragem, janelas de 64 B do código host): ~43% do
+  tempo "ocupado" é espera pelas SPUs — giros em contadores u16 (func_0022F1CC ~98% em dois laços, func_00218700
+  ~98% num laço) e consultas de prontidão (002E53B8/7A8C/5358/5800). Do resto, ~19% são os auxiliares VMX de
+  ponto flutuante; o `--ppu-avx2` já os acelerava e foi neutro. Acelerar o PPU sozinho tem teto baixo.
+- `ps3recomp/tools/ppu_reg_locals.py` (`gow3_build.py --ppu-reg-locais <lista>`, desligado sem lista): nas
+  funções listadas gpr/cr/xer/ctr/lr ficam em variáveis locais; só os sujos voltam ao contexto antes de chamadas,
+  saídas para o runtime e retornos (fluxo de dados com os rótulos), e tudo é relido depois de cada chamada. Os
+  campos de reserva (que outra thread limpa), fpr e vr ficam no contexto — o `--ppu-restrict` de novembro
+  travava justamente por deixar o compilador guardar o contexto inteiro.
+- `ps3recomp/tools/ppu_rl_diff.py`: as duas versões de cada função dos mesmos estados aleatórios (memória de
+  4 GB preenchida sob demanda, chamadas simuladas que registram e embaralham os registradores); compara
+  contexto, trampolim, chamadas e memória. Acusa mutantes injetados; achou dois defeitos do passo (o `--ctx->ctr`
+  do bdnz não contava como escrita; rótulo na primeira instrução). 345 funções conferidas, 0 diferenças.
+- A lista fica local (nomes de funções do jogo): as 58 `func_*` mais amostradas do PPU principal no combate
+  (fora as que o teste não completa, giros). A/B pd27 x rl58, 8 pares: medianas +0,44 0 +0,72 +0,42 +0,44 +0,42
+  +0,57 +1,01 (média +0,50; médias pareadas +1,07), 0 divergências; 30 boots, 1.200 s e saves (carregar, salvar
+  novo, reabrir) certos. Ampliar para 337 funções (todas com >= 3 amostras) foi neutro contra o rl58.
+  Exe local `exe_rl58` (lista `GOW3_trabalho/scripts_locais/ppu_rl_58.txt`).
+- Próximo candidato (lado SPU): a lista Wws `BrBDblBufWrkld` (wid 6, prioridade 1, contenção 1) é quem as listas
+  EDGE mais esperam nos buracos (385 buracos, ~0,86 s em ~8 s de rastro); antes de dar mais SPUs a ela, provar
+  que os jobs não dependem da ordem (como foi feito para a EDGE).
+
 **25/11/2026: listas EDGE em até 3 SPUs, no padrão (+4,2 quadros reais/s).**
 - Linha do tempo do quadro (`PS3_FTRACE` + `RSX_FIFO_TIMELOG`): ninguém saturado; o RSX espera o label 0x51 ~93%
   do tempo, as três listas EDGE são seriais e cada uma dura ~o quadro inteiro, ocupada ~60%; o PPU dorme até ela

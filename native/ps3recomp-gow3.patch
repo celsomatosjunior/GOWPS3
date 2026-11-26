@@ -7217,6 +7217,605 @@ index a657ba61..66c92621 100644
              # PSL1GHT/GCC ELFs: the entry descriptor's second word is NOT a TOC
              # (it repeats the code address); the real r2 the crt establishes is
              # .got + 0x8000 (the ELFv1 TOC bias). Without the right TOC every
+diff --git a/tools/ppu_reg_locals.py b/tools/ppu_reg_locals.py
+new file mode 100644
+index 00000000..762bcb70
+--- /dev/null
++++ b/tools/ppu_reg_locals.py
+@@ -0,0 +1,278 @@
++#!/usr/bin/env python3
++"""
++Keep PPU registers in C locals inside selected lifted functions (standalone
++on an already generated ppu_recomp_NNN.cpp, like spu_reg_locals.py for SPU).
++
++ppu_lifter.py writes every register access as ``ctx->gpr[N]`` / ``ctx->cr`` /
++``ctx->xer`` / ``ctx->ctr`` / ``ctx->lr``. A guest store goes through a byte
++pointer the compiler cannot tell apart from the context, so after every store
++each register read is reloaded from ctx, and every result is stored to ctx.
++This pass rewrites a function body to work on locals:
++
++  * entry: ``uint64_t r_N = ctx->gpr[N];`` (and l_cr, l_xer, l_ctr, l_lr) for
++    every register the body touches (dead loads are dropped by the compiler);
++  * pure lines -- register arithmetic, guest loads/stores, fences, gotos inside
++    the function -- use the locals;
++  * an escape line -- anything that passes ctx itself on (calls to lifted
++    functions, ps3_indirect_call, lv2_syscall, ps3_hle_call, the ctr switch
++    with its indirect default, helpers that take ctx) -- is kept verbatim on
++    ctx: the locals written since the last store-back are stored before it
++    and every local is reloaded after it (the callee may change any register);
++  * a return -- plain, the cross-fragment trampoline ``{ g_trampoline_fn = ...;
++    return; }`` or a conditional ``if (cond) return;`` -- stores back the dirty
++    locals first (inside the conditional block only).
++
++Which locals are dirty is a forward data-flow over the body (labels merge the
++gotos that reach them), so a store-back writes only what changed since the
++last one.
++
++Not localized: fpr/vr/vscr (VMX/FP helpers take pointers to them),
++reserve_addr/reserve_value/reserve_valid (other threads clear another
++thread's reservation: ppu_resv_break_line), cia, thread_id. Nothing in the
++runtime reads or writes a running thread's gpr/cr/xer/ctr/lr outside the calls
++above except diagnostics (watchdog/stack dumps may see stale values while a
++localized function runs).
++"""
++
++import re
++import sys
++
++_REG = re.compile(r"ctx->(gpr\[(\d+)\]|cr\b|xer\b|ctr\b|lr\b)")
++_SIG = re.compile(r"^void (func_[0-9A-Fa-f]{8}\w*)\(ppu_context\* ctx\) \{$")
++# a write: assignment / compound assignment, ++/-- (bdnz: `--ctx->ctr != 0`), or the address passed to a helper
++# (ppc_sraw(&ctx->xer, ...))
++_WRITE = re.compile(r"(&\s*|--\s*|\+\+\s*)?ctx->(gpr\[(\d+)\]|cr\b|xer\b|ctr\b|lr\b)"
++                    r"(\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|\s*--|\s*\+\+)?")
++_GOTO = re.compile(r"goto (loc_[0-9A-Fa-f]+);")
++_LABEL = re.compile(r"^(loc_[0-9A-Fa-f]+):$")
++_CTXFIELD = re.compile(r"ctx->\w+(\[\d+\])?")
++
++_DECL = {"cr": "uint32_t", "xer": "uint32_t", "ctr": "uint64_t", "lr": "uint64_t"}
++
++
++def _key(m) -> str:
++    return f"r{m.group(2)}" if m.group(2) is not None else m.group(1)
++
++
++def _lname(k: str) -> str:
++    return f"r_{k[1:]}" if k[0] == "r" and k[1:].isdigit() else f"l_{k}"
++
++
++def _cexpr(k: str) -> str:
++    return f"ctx->gpr[{k[1:]}]" if k[0] == "r" and k[1:].isdigit() else f"ctx->{k}"
++
++
++def _decl(k: str) -> str:
++    return "uint64_t" if k[0] == "r" and k[1:].isdigit() else _DECL[k]
++
++
++def _is_escape(stmt: str) -> bool:
++    return re.search(r"\bctx\b", _CTXFIELD.sub("", stmt)) is not None
++
++
++def _local(stmt: str) -> str:
++    return _REG.sub(lambda m: _lname(_key(m)), stmt)
++
++
++def _regs(stmt: str) -> set:
++    return {_key(m) for m in _REG.finditer(stmt)}
++
++
++def _writes(stmt: str) -> set:
++    return {("r" + m.group(3)) if m.group(3) is not None else m.group(2)
++            for m in _WRITE.finditer(stmt) if m.group(1) or m.group(4)}
++
++
++def _split_if(stmt: str):
++    """`if (cond) rest` -> (cond, rest), or None."""
++    if not stmt.startswith("if ("):
++        return None
++    depth = 0
++    for i in range(3, len(stmt)):
++        c = stmt[i]
++        if c == "(":
++            depth += 1
++        elif c == ")":
++            depth -= 1
++            if depth == 0:
++                return stmt[4:i], stmt[i + 1:].strip()
++    return None
++
++
++def _leaves(s: str) -> bool:
++    """an unconditional leave of the function, with no ctx in it"""
++    return s == "return;" or (s.startswith("{ g_trampoline_fn = ") and s.endswith("return; }"))
++
++
++def _ends_flow(s: str) -> bool:
++    """no fall-through to the next statement"""
++    return (_leaves(s) or s.startswith("goto ")
++            or (s.endswith("return;") and not s.startswith("if (")))
++
++
++MAX_LINES = 4000
++
++
++def localize_body(body: list, indent: str = "        ", max_lines: int = MAX_LINES) -> list:
++    """Rewrite one function body (lines without the signature / closing brace).
++    Returned unchanged when longer than max_lines, when it touches no register, or
++    when a line does not fit the patterns this pass knows."""
++    if max_lines and len(body) > max_lines:
++        return body
++    plan = []          # (kind, stmt or label, extra)
++    used: set = set()
++    for raw in body:
++        s = raw.strip()
++        if not s:
++            continue
++        lm = _LABEL.match(s)
++        if lm and raw.startswith("loc_"):
++            plan.append(("label", lm.group(1), None))
++            continue
++        if s.startswith("#"):
++            return body                      # preprocessor lines in a body: leave it alone
++        if s.startswith("/*") and s.endswith("*/") and "*/" not in s[2:-2]:
++            plan.append(("pure", s, None))
++            continue
++        if s.count("{") != s.count("}") or s.count("(") != s.count(")"):
++            return body
++        sp = _split_if(s)
++        if sp and not _is_escape(sp[0]):
++            cond, rest = sp
++            inner = rest[1:-1].strip() if rest.startswith("{") and rest.endswith("}") else rest
++            if inner == "return;" or _leaves("{ " + inner + " }") or _leaves(inner):
++                used |= _regs(cond)
++                plan.append(("ifleave", s, (cond, inner)))
++                continue
++        if _leaves(s):
++            plan.append(("leave", s, None))
++            continue
++        if _is_escape(s) or "return" in s:
++            plan.append(("escape", s, None))
++            continue
++        used |= _regs(s)
++        plan.append(("pure", s, None))
++    if not used:
++        return body
++    regs = sorted(used, key=lambda k: (k[0] != "r", int(k[1:]) if k[1:].isdigit() else 0, k))
++    # every register an escape reloads must have a local, so escapes count the registers they touch too
++    labels = {t: i for i, (k, t, _) in enumerate(plan) if k == "label"}
++    for k, s, _ in plan:
++        for g in _GOTO.findall(s):
++            if g not in labels:
++                return body                  # a goto to a label outside this body: leave it alone
++    # forward data-flow: dirty registers (written to the local since the last store-back) at each statement
++    n = len(plan)
++    preds = [[] for _ in range(n)]
++    for i, (k, s, _) in enumerate(plan):
++        if k == "label":
++            if i + 1 < n:
++                preds[i + 1].append(i)
++            continue
++        for g in _GOTO.findall(s):
++            preds[labels[g]].append(i)
++        if i + 1 < n and k != "leave" and not _ends_flow(s):
++            preds[i + 1].append(i)
++
++    def out_of(i):
++        k, s, _ = plan[i]
++        d = din[i]
++        if k == "escape":
++            return frozenset()
++        if k == "pure":
++            return d | frozenset(_writes(s) & used)
++        return d
++
++    din = [frozenset()] * n          # monotone: sets only grow until nothing changes
++    changed = True
++    while changed:
++        changed = False
++        for i in range(n):           # statement 0 too: a label there is the target of loop back edges
++            new = din[i].union(*(out_of(p) for p in preds[i])) if preds[i] else din[i]
++            if new != din[i]:
++                din[i] = new
++                changed = True
++
++    def flush(d):
++        return " ".join(f"{_cexpr(k)} = {_lname(k)};" for k in regs if k in d)
++
++    reload = " ".join(f"{_lname(k)} = {_cexpr(k)};" for k in regs)
++    out = [indent + " ".join(f"{_decl(k)} {_lname(k)} = {_cexpr(k)};" for k in regs)]
++    for i, (k, s, x) in enumerate(plan):
++        d = din[i]
++        if k == "label":
++            out.append(f"{s}:")
++        elif k == "pure":
++            out.append(indent + _local(s))
++        elif k == "ifleave":
++            cond, inner = x
++            fl = flush(d)
++            out.append(f"{indent}if ({_local(cond)}) {{ {fl + ' ' if fl else ''}{inner} }}")
++        elif k == "leave":
++            fl = flush(d)
++            if fl:
++                out.append(indent + fl)
++            out.append(indent + s)
++        else:
++            fl = flush(d)
++            if fl:
++                out.append(indent + fl)
++            out.append(indent + s)
++            if not _ends_flow(s):
++                out.append(indent + reload)
++    return out
++
++
++def localize_source(text: str, only: set | None = None, max_lines: int = MAX_LINES):
++    """Apply localize_body to the lifted functions of one generated source (all of them, or the names in only).
++    Returns (text, names of the functions rewritten)."""
++    lines = text.split("\n")
++    out = []
++    done = []
++    i = 0
++    while i < len(lines):
++        line = lines[i]
++        sig = _SIG.match(line)
++        if sig and (only is None or sig.group(1) in only):
++            j = i + 1
++            while j < len(lines) and lines[j] != "}":
++                j += 1
++            body = lines[i + 1:j]
++            ind = "        "
++            for b in body:
++                if b.strip() and not _LABEL.match(b.strip()):
++                    ind = b[:len(b) - len(b.lstrip())]
++                    break
++            new = localize_body(body, ind, max_lines=max_lines)
++            if new is not body:
++                done.append(sig.group(1))
++            out.append(line)
++            out.extend(new)
++            out.append("}")
++            i = j + 1
++            continue
++        out.append(line)
++        i += 1
++    return "\n".join(out), done
++
++
++def main() -> None:
++    import argparse
++    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
++    ap.add_argument("entrada")
++    ap.add_argument("saida")
++    ap.add_argument("--funcoes", help="arquivo com um nome func_XXXXXXXX por linha (padrão: todas)")
++    a = ap.parse_args()
++    only = None
++    if a.funcoes:
++        only = {l.split("#")[0].strip() for l in open(a.funcoes, encoding="utf-8")} - {""}
++    with open(a.entrada, encoding="utf-8", errors="surrogateescape") as f:
++        text = f.read()
++    new, done = localize_source(text, only)
++    with open(a.saida, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
++        f.write(new)
++    print(f"{len(done)} funções reescritas")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/ppu_rl_diff.py b/tools/ppu_rl_diff.py
+new file mode 100644
+index 00000000..56b891c2
+--- /dev/null
++++ b/tools/ppu_rl_diff.py
+@@ -0,0 +1,309 @@
++#!/usr/bin/env python3
++"""
++Differential test of ppu_reg_locals.py: each selected lifted function is
++compiled twice into one Windows test program -- as generated (orig_) and after
++the register-locals pass (rl_) -- and both run from the same random states:
++
++  * guest memory is a 4 GB reservation per version, committed page by page by a
++    vectored exception handler and filled with content derived from the trial
++    seed, so any 32-bit address reads the same bytes in both versions;
++  * every call out of the function (lifted functions, ps3_indirect_call,
++    lv2_syscall, ps3_hle_call, the trampoline) goes to a mock that records the
++    whole register state it receives and then scrambles the registers (the
++    volatile ones; on odd seeds also r13-r31), as a callee could;
++  * a run that takes longer than the time limit (a spin on random memory) is
++    dropped for that seed.
++
++After each run the test compares the context (gpr, fpr, vr, cr, xer, ctr, lr,
++fpscr, vscr, reservation), the trampoline pointer, the log of calls and every
++memory page either version touched. Uso:
++
++  ppu_rl_diff.py <recompiled> <funcoes.txt | --todas-de arquivo.cpp> <saida_dir> [--sementes N] [--clang clang-cl]
++"""
++
++import argparse
++import os
++import re
++import subprocess
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from ppu_reg_locals import localize_body, _SIG  # noqa: E402
++
++HARNESS = r"""
++#include <windows.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <vector>
++extern "C" {
++uint8_t* vm_base;
++int vm_inline_ok = 1, vm_inline_st_ok = 1;
++uint32_t ppu_vm_size = 0, ppu_hle_inject_base = 0xF0000000u;
++uint32_t g_barrier_sync_watch = 0, g_null_sweep_hi = 0;
++const unsigned char* g_spu_coh_bits = 0;
++PPU_THREAD_LOCAL void (*g_trampoline_fn)(void*) = 0;
++}
++static uint8_t* g_reg[2];
++static uint8_t* g_bits[2];
++static volatile uint64_t g_seed;
++static uint64_t mix(uint64_t x) { x += 0x9E3779B97F4A7C15ull; x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
++    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull; return x ^ (x >> 31); }
++static LONG CALLBACK veh(EXCEPTION_POINTERS* e)
++{
++    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
++    const uint8_t* a = (const uint8_t*)e->ExceptionRecord->ExceptionInformation[1];
++    for (int r = 0; r < 2; r++) {
++        if (a >= g_reg[r] && a < g_reg[r] + 0x100010000ull) {
++            const uint64_t pg = (uint64_t)(a - g_reg[r]) >> 12;
++            uint8_t* p = g_reg[r] + (pg << 12);
++            if (!VirtualAlloc(p, 4096, MEM_COMMIT, PAGE_READWRITE)) return EXCEPTION_CONTINUE_SEARCH;
++            uint64_t* q = (uint64_t*)p;
++            for (int i = 0; i < 512; i++) {
++                uint64_t v = mix(g_seed * 0x100000001ull + pg * 512 + i);
++                /* a quarter of the words small (counts, flags, offsets), as real data often is */
++                if ((v & 3) == 0) v &= 0x000000FF000000FFull;
++                q[i] = v;
++            }
++            g_bits[r][pg >> 3] |= (uint8_t)(1u << (pg & 7));
++            return EXCEPTION_CONTINUE_EXECUTION;
++        }
++    }
++    return EXCEPTION_CONTINUE_SEARCH;
++}
++static void reset_region(int r, int full = 0)
++{
++    if (full) {   /* a killed run can leave a page committed without its bit (killed inside the handler) */
++        VirtualFree(g_reg[r], 0x100010000ull, MEM_DECOMMIT);
++        memset(g_bits[r], 0, (0x100010000ull >> 12) / 8 + 1);
++        return;
++    }
++    for (uint64_t pg = 0; pg < (0x100010000ull >> 12); pg++)
++        if (g_bits[r][pg >> 3] & (1u << (pg & 7))) VirtualFree(g_reg[r] + (pg << 12), 4096, MEM_DECOMMIT);
++    memset(g_bits[r], 0, (0x100010000ull >> 12) / 8 + 1);
++}
++extern "C" {
++uint8_t  (vm_read8)(uint64_t a) { return vm_base[(uint32_t)a]; }
++uint16_t (vm_read16)(uint64_t a) { uint16_t v; memcpy(&v, vm_base + (uint32_t)a, 2); return __builtin_bswap16(v); }
++uint32_t (vm_read32)(uint64_t a) { uint32_t v; memcpy(&v, vm_base + (uint32_t)a, 4); return __builtin_bswap32(v); }
++uint64_t (vm_read64)(uint64_t a) { uint64_t v; memcpy(&v, vm_base + (uint32_t)a, 8); return __builtin_bswap64(v); }
++void (vm_write8)(uint64_t a, uint8_t v)  { vm_base[(uint32_t)a] = v; }
++void (vm_write16)(uint64_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(vm_base + (uint32_t)a, &v, 2); }
++void (vm_write32)(uint64_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(vm_base + (uint32_t)a, &v, 4); }
++void (vm_write64)(uint64_t a, uint64_t v) { v = __builtin_bswap64(v); memcpy(vm_base + (uint32_t)a, &v, 8); }
++int ppu_stwcx32(uint64_t a, uint32_t e, uint32_t v) { if ((vm_read32)(a) != e) return 0; (vm_write32)(a, v); return 1; }
++int ppu_stdcx64(uint64_t a, uint64_t e, uint64_t v) { if ((vm_read64)(a) != e) return 0; (vm_write64)(a, v); return 1; }
++}
++static PPU_THREAD_LOCAL uint64_t t_tb;
++extern "C" uint64_t ppu_timebase_now(void) { return t_tb += 17; }
++struct snap { uint32_t id; uint64_t gpr[32]; uint32_t cr, xer; uint64_t ctr, lr; };
++static PPU_THREAD_LOCAL std::vector<snap>* t_log;
++static PPU_THREAD_LOCAL uint64_t t_calls;
++static void mock(uint32_t id, ppu_context* c)
++{
++    snap s; s.id = id; memcpy(s.gpr, c->gpr, sizeof s.gpr); s.cr = c->cr; s.xer = c->xer; s.ctr = c->ctr; s.lr = c->lr;
++    t_log->push_back(s);
++    const uint64_t h = mix(g_seed ^ (id * 0x9E37ull) ^ (++t_calls << 40));
++    for (int k = 0; k < 32; k++) {
++        if (k == 1 || k == 2) continue;
++        if (k >= 13 && !(g_seed & 1)) continue;
++        uint64_t v = mix(h + k);
++        c->gpr[k] = (v & 4) ? (uint32_t)v : ((v >> 8) & 0xFF);
++    }
++    c->cr = (uint32_t)mix(h + 40); c->xer = (uint32_t)mix(h + 41) & 0xE000007Fu; c->ctr = mix(h + 42) & 0x3F;
++    c->lr = (uint32_t)mix(h + 43);
++    if (t_log->size() >= 4096) ExitThread(3);   /* runaway call loop: same in both if they agree (no heap use in the run thread: a killed thread must not hold the heap lock) */
++}
++extern "C" void ps3_indirect_call(ppu_context* c) { mock(0xFFFF0001u, c); }
++extern "C" void ps3_indirect_call_to(ppu_context* c, uint32_t t) { mock(0xFFFF0002u ^ t, c); }
++extern "C" void ps3_hle_call(unsigned int nid, ppu_context* c) { mock(0xFFFE0000u ^ nid, c); }
++extern "C" void lv2_syscall(ppu_context* c) { mock(0xFFFF0003u, c); }
++"""
++
++RUNNER = r"""
++typedef void (*fn_t)(ppu_context*);
++struct job { fn_t f; ppu_context ctx; std::vector<snap> log; void* tramp; int done; };
++static DWORD WINAPI run_job(void* p)
++{
++    job* j = (job*)p; t_log = &j->log; t_calls = 0; t_tb = 1000; g_trampoline_fn = 0;
++    j->f(&j->ctx); j->tramp = (void*)g_trampoline_fn; j->done = 1; return 0;
++}
++static int run(job* j, int r, DWORD ms)
++{
++    vm_base = g_reg[r];
++    HANDLE h = CreateThread(0, 1 << 24, run_job, j, 0, 0);
++    if (WaitForSingleObject(h, ms) != WAIT_OBJECT_0) { TerminateThread(h, 9); WaitForSingleObject(h, INFINITE); CloseHandle(h); return -1; }
++    DWORD code = 0; GetExitCodeThread(h, &code); CloseHandle(h);
++    return j->done ? 0 : (int)code;
++}
++static void init_ctx(ppu_context* c, uint64_t seed)
++{
++    memset(c, 0, sizeof *c);
++    for (int k = 0; k < 32; k++) { uint64_t v = mix(seed * 131 + k); c->gpr[k] = (v & 4) ? (uint32_t)v : ((v >> 8) & 0xFF); }
++    c->gpr[1] = 0x0D000000u + ((uint32_t)mix(seed + 77) & 0x00FFFFF0u);
++    c->gpr[2] = 0x00800000u + ((uint32_t)mix(seed + 78) & 0x0000FFF0u);
++    for (int k = 0; k < 32; k++) { uint64_t v = mix(seed * 7 + 1000 + k); double d = (double)(int32_t)v / 65536.0; memcpy(&c->fpr[k], &d, 8);
++        for (int b = 0; b < 4; b++) { float f = (float)(int16_t)mix(v + b) / 256.0f; memcpy(&c->vr[k].w[b], &f, 4); } }
++    c->cr = (uint32_t)mix(seed + 90); c->xer = (uint32_t)mix(seed + 91) & 0xE000007Fu; c->ctr = mix(seed + 92) & 0x3F;
++    c->lr = (uint32_t)mix(seed + 93); c->fpscr = 0; c->vscr = 0x00010000u;
++}
++static const char* cmp_ctx(const ppu_context* a, const ppu_context* b)
++{
++    static char m[200];
++    for (int k = 0; k < 32; k++) if (a->gpr[k] != b->gpr[k]) { snprintf(m, sizeof m, "gpr[%d] %llX x %llX", k, (unsigned long long)a->gpr[k], (unsigned long long)b->gpr[k]); return m; }
++    if (memcmp(a->fpr, b->fpr, sizeof a->fpr)) return "fpr";
++    if (memcmp(a->vr, b->vr, sizeof a->vr)) return "vr";
++    if (a->cr != b->cr) { snprintf(m, sizeof m, "cr %08X x %08X", a->cr, b->cr); return m; }
++    if (a->xer != b->xer) return "xer";
++    if (a->ctr != b->ctr) return "ctr";
++    if (a->lr != b->lr) return "lr";
++    if (a->fpscr != b->fpscr) return "fpscr";
++    if (a->vscr != b->vscr) return "vscr";
++    if (a->reserve_addr != b->reserve_addr || a->reserve_value != b->reserve_value || a->reserve_valid != b->reserve_valid) return "reserva";
++    return 0;
++}
++static const char* cmp_log(const std::vector<snap>& a, const std::vector<snap>& b)
++{
++    static char m[200];
++    if (a.size() != b.size()) { snprintf(m, sizeof m, "chamadas %zu x %zu", a.size(), b.size()); return m; }
++    for (size_t i = 0; i < a.size(); i++) {
++        if (a[i].id != b[i].id) { snprintf(m, sizeof m, "chamada %zu: alvo", i); return m; }
++        for (int k = 0; k < 32; k++) if (a[i].gpr[k] != b[i].gpr[k]) { snprintf(m, sizeof m, "chamada %zu (alvo %08X): gpr[%d] %llX x %llX", i, a[i].id, k, (unsigned long long)a[i].gpr[k], (unsigned long long)b[i].gpr[k]); return m; }
++        if (a[i].cr != b[i].cr || a[i].xer != b[i].xer || a[i].ctr != b[i].ctr || a[i].lr != b[i].lr) { snprintf(m, sizeof m, "chamada %zu: cr/xer/ctr/lr", i); return m; }
++    }
++    return 0;
++}
++static const char* cmp_mem(void)
++{
++    static char m[200];
++    for (uint64_t pg = 0; pg < (0x100010000ull >> 12); pg++) {
++        const int a = (g_bits[0][pg >> 3] >> (pg & 7)) & 1, b = (g_bits[1][pg >> 3] >> (pg & 7)) & 1;
++        if (!a && !b) continue;
++        /* a page only one version touched must still hold the seed content in the other: commit it there to compare */
++        volatile uint8_t t0 = g_reg[0][pg << 12]; volatile uint8_t t1 = g_reg[1][pg << 12]; (void)t0; (void)t1;
++        if (memcmp(g_reg[0] + (pg << 12), g_reg[1] + (pg << 12), 4096)) {
++            for (int i = 0; i < 4096; i++) if (g_reg[0][(pg << 12) + i] != g_reg[1][(pg << 12) + i]) {
++                snprintf(m, sizeof m, "memória 0x%08llX %02X x %02X", (unsigned long long)((pg << 12) + i), g_reg[0][(pg << 12) + i], g_reg[1][(pg << 12) + i]); return m; }
++        }
++    }
++    return 0;
++}
++int main(int argc, char** argv)
++{
++    const int seeds = argc > 1 ? atoi(argv[1]) : 200;
++    const DWORD ms = argc > 2 ? (DWORD)atoi(argv[2]) : 200;
++    AddVectoredExceptionHandler(1, veh);
++    for (int r = 0; r < 2; r++) {
++        g_reg[r] = (uint8_t*)VirtualAlloc(0, 0x100010000ull, MEM_RESERVE, PAGE_READWRITE);
++        g_bits[r] = (uint8_t*)calloc((0x100010000ull >> 12) / 8 + 1, 1);
++        if (!g_reg[r] || !g_bits[r]) { fprintf(stderr, "sem memória\n"); return 2; }
++    }
++    int falhas = 0;
++    for (int i = 0; i < N_FUNCS; i++) {
++        int ok = 0, tempo = 0, dif = 0; const char* prim = 0; int sem_prim = -1;
++        for (int s = 0; s < seeds && dif == 0; s++) {
++            const uint64_t seed = mix(0x5EED0000ull + (uint64_t)strtoul(NAMES[i] + 5, 0, 16) * 100003 + s);   /* by name: reproducible alone */
++            g_seed = seed;
++            job* a = new job(); job* b = new job();
++            a->f = ORIG[i]; b->f = RL[i]; a->log.reserve(4100); b->log.reserve(4100);
++            init_ctx(&a->ctx, seed); init_ctx(&b->ctx, seed);
++            const int ra = run(a, 0, ms);
++            if (ra < 0) { tempo++; reset_region(0, 1); reset_region(1, 1); delete a; delete b; continue; }
++            const int rb = run(b, 1, ms * 4 + 50);
++            const char* d = 0;
++            if (rb < 0) d = "rl excedeu o tempo";
++            else if (ra != rb) d = "fim diferente";
++            if (!d && ra == 0) d = cmp_ctx(&a->ctx, &b->ctx);
++            if (!d && a->tramp != b->tramp) d = "trampolim";
++            if (!d) d = cmp_log(a->log, b->log);
++            if (!d) d = cmp_mem();
++            if (d) { dif++; prim = d; sem_prim = s; } else ok++;
++            reset_region(0, rb < 0); reset_region(1, rb < 0); delete a; delete b;
++        }
++        printf("%s ok %d tempo %d dif %d%s%s\n", NAMES[i], ok, tempo, dif, prim ? " -- " : "", prim ? prim : "");
++        if (dif) { falhas++; printf("   semente %d\n", sem_prim); }
++        fflush(stdout);
++    }
++    printf("FIM: %d funções, %d com diferença\n", N_FUNCS, falhas);
++    return falhas ? 1 : 0;
++}
++"""
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("recompiled")
++    ap.add_argument("funcoes", help="arquivo com nomes func_XXXXXXXX (um por linha)")
++    ap.add_argument("saida")
++    ap.add_argument("--sementes", type=int, default=200)
++    ap.add_argument("--ms", type=int, default=200)
++    ap.add_argument("--clang", default=r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\Llvm\x64\bin\clang-cl.exe")
++    ap.add_argument("--ps3recomp", default=str(Path(__file__).resolve().parent.parent))
++    ap.add_argument("--compilar-so", action="store_true")
++    a = ap.parse_args()
++    want = [l.split("#")[0].strip() for l in open(a.funcoes, encoding="utf-8")]
++    want = [w for w in want if w]
++    rec = Path(a.recompiled)
++    bodies = {}
++    pre = None
++    for f in sorted(rec.glob("ppu_recomp_[0-9]*.cpp")):
++        lines = f.read_text(encoding="utf-8", errors="surrogateescape").split("\n")
++        if pre is None:
++            k = next(i for i, l in enumerate(lines) if _SIG.match(l))
++            pre = "\n".join(lines[:k])
++        i = 0
++        while i < len(lines):
++            m = _SIG.match(lines[i])
++            if m and m.group(1) in want:
++                j = i + 1
++                while lines[j] != "}":
++                    j += 1
++                bodies[m.group(1)] = lines[i + 1:j]
++                i = j
++            i += 1
++    falta = [w for w in want if w not in bodies]
++    if falta:
++        print("não achadas:", falta[:10])
++    names = [w for w in want if w in bodies]
++    out = []
++    called = set()
++    tested = []
++    for n in names:
++        b = bodies[n]
++        ind = next((x[:len(x) - len(x.lstrip())] for x in b if x.strip() and not x.startswith("loc_")), "        ")
++        rl = localize_body(b, ind)
++        if rl is b:
++            print(f"{n}: o passo não reescreve (fica de fora)")
++            continue
++        tested.append(n)
++        for x in b:
++            called |= set(re.findall(r"\b(func_[0-9A-Fa-f]{8}\w*)\b", x))
++        out.append(f"static void orig_{n}(ppu_context* ctx) {{\n" + "\n".join(b) + "\n}\n")
++        out.append(f"static void rl_{n}(ppu_context* ctx) {{\n" + "\n".join(rl) + "\n}\n")
++    mocks = [f"void {c}(ppu_context* c) {{ mock(0x{int(c[5:13], 16):08X}u, c); }}" for c in sorted(called)]
++    tail = (f"#define N_FUNCS {len(tested)}\n"
++            f"static fn_t ORIG[] = {{{', '.join('orig_' + n for n in tested)}}};\n"
++            f"static fn_t RL[] = {{{', '.join('rl_' + n for n in tested)}}};\n"
++            f"static const char* NAMES[] = {{{', '.join(chr(34) + n + chr(34) for n in tested)}}};\n")
++    # the generated preamble declares the runtime externs; the harness defines them after it
++    src = pre + "\n" + HARNESS + "\n" + "\n".join(mocks) + "\n" + "\n".join(out) + "\ntypedef void (*fn_t)(ppu_context*);\n" + tail + RUNNER.replace("typedef void (*fn_t)(ppu_context*);", "")
++    sd = Path(a.saida)
++    sd.mkdir(parents=True, exist_ok=True)
++    (sd / "ppu_rl_diff.cpp").write_text(src, encoding="utf-8", errors="surrogateescape")
++    R = Path(a.ps3recomp)
++    inc = [rec, R / "include", R / "runtime" / "ppu"]
++    cmd = [a.clang, "/nologo", "/O2", "/EHsc", "-std:c++20", "-fno-strict-aliasing", "-fwrapv", "/w", "/bigobj", "-MD"]
++    cmd += [f"-I{p}" for p in inc] + [str(sd / "ppu_rl_diff.cpp"), f"/Fe{sd / 'ppu_rl_diff.exe'}", f"/Fo{sd / 'ppu_rl_diff.obj'}"]
++    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
++    if r.returncode:
++        print(r.stdout[-6000:], r.stderr[-3000:])
++        sys.exit("falhou a compilação")
++    print(f"{len(tested)} funções no teste")
++    if a.compilar_so:
++        return
++    r = subprocess.run([str(sd / "ppu_rl_diff.exe"), str(a.sementes), str(a.ms)])
++    sys.exit(r.returncode)
++
++
++if __name__ == "__main__":
++    main()
 diff --git a/tools/spu_call_reload.py b/tools/spu_call_reload.py
 new file mode 100644
 index 00000000..7becfc56
@@ -9024,6 +9623,145 @@ index 00000000..79133f04
 +    if len(sys.argv) > 2:
 +        open(sys.argv[2], "w", encoding="utf-8").write(res)
 +    print(f"spu_shufb_inv: {n} shufb marked")
+diff --git a/tools/test_ppu_reg_locals.py b/tools/test_ppu_reg_locals.py
+new file mode 100644
+index 00000000..93f633c0
+--- /dev/null
++++ b/tools/test_ppu_reg_locals.py
+@@ -0,0 +1,133 @@
++#!/usr/bin/env python3
++"""ppu_reg_locals.py must keep a lifted PPU function's behaviour.
++
++Unit checks of the rewrite: pure lines on locals, store-back of only the
++registers written since the last one before a call / return, reload after a
++call, store-back inside a conditional return, the trampoline return, the ctr
++switch kept verbatim, dirty sets merged at a label reached by a goto, the
++reservation fields and the VMX/FP registers left in the context.
++(tools/ppu_rl_diff.py runs whole lifted functions both ways on Windows.)
++
++Usage:
++    python3 tools/test_ppu_reg_locals.py
++"""
++
++import sys
++import unittest
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++
++from ppu_reg_locals import localize_body, localize_source  # noqa: E402
++
++I = "        "
++
++
++def body(*lines):
++    return [I + l if not l.startswith("loc_") else l for l in lines]
++
++
++def strip(out):
++    return [l.strip() for l in out]
++
++
++class Rewrite(unittest.TestCase):
++    def test_pure_lines_use_locals(self):
++        out = strip(localize_body(body("PPU_MM_SNAP",
++                                       "ctx->gpr[3] = vm_read32(ctx->gpr[4] + 0x10);",
++                                       "ctx->cr = (ctx->cr & ~0xFu) | 2;",
++                                       "return;")))
++        self.assertEqual(out[0], "uint64_t r_3 = ctx->gpr[3]; uint64_t r_4 = ctx->gpr[4]; uint32_t l_cr = ctx->cr;")
++        self.assertEqual(out[2], "r_3 = vm_read32(r_4 + 0x10);")
++        self.assertEqual(out[3], "l_cr = (l_cr & ~0xFu) | 2;")
++        # only what was written goes back, right before the return
++        self.assertEqual(out[4:], ["ctx->gpr[3] = r_3; ctx->cr = l_cr;", "return;"])
++
++    def test_call_stores_dirty_and_reloads_all(self):
++        out = strip(localize_body(body("ctx->gpr[3] = ctx->gpr[30] + 1;",
++                                       "ctx->lr = 0x00100010; func_00100100(ctx); DRAIN_TRAMPOLINE(ctx);",
++                                       "ctx->gpr[30] = ctx->gpr[3];",
++                                       "return;")))
++        self.assertEqual(out[2], "ctx->gpr[3] = r_3;")
++        self.assertEqual(out[3], "ctx->lr = 0x00100010; func_00100100(ctx); DRAIN_TRAMPOLINE(ctx);")
++        self.assertEqual(out[4], "r_3 = ctx->gpr[3]; r_30 = ctx->gpr[30];")
++        self.assertEqual(out[6:], ["ctx->gpr[30] = r_30;", "return;"])   # r3 is clean after the reload
++
++    def test_conditional_return_stores_inside(self):
++        out = strip(localize_body(body("ctx->gpr[3] = 1;",
++                                       "if (((ctx->cr >> 2) & 1)) return;",
++                                       "ctx->gpr[3] = 2;",
++                                       "return;")))
++        self.assertEqual(out[2], "if (((l_cr >> 2) & 1)) { ctx->gpr[3] = r_3; return; }")
++
++    def test_trampoline_return(self):
++        out = strip(localize_body(body("ctx->gpr[4] = ctx->gpr[5];",
++                                       "{ g_trampoline_fn = (void(*)(void*))func_00200000; return; }")))
++        self.assertEqual(out[2:], ["ctx->gpr[4] = r_4;", "{ g_trampoline_fn = (void(*)(void*))func_00200000; return; }"])
++        out = strip(localize_body(body("ctx->gpr[4] = ctx->gpr[5];",
++                                       "if ((!((ctx->cr >> 1) & 1))) { g_trampoline_fn = (void(*)(void*))func_00200000; return; }",
++                                       "return;")))
++        self.assertEqual(out[2], "if ((!((l_cr >> 1) & 1))) { ctx->gpr[4] = r_4; g_trampoline_fn = (void(*)(void*))func_00200000; return; }")
++
++    def test_label_merges_dirty_sets(self):
++        out = strip(localize_body(body("if (((ctx->cr >> 2) & 1)) goto loc_00100020;",
++                                       "ctx->gpr[5] = 7;",
++                                       "loc_00100020:",
++                                       "ctx->gpr[6] = ctx->gpr[5];",
++                                       "return;")))
++        self.assertEqual(out[-2], "ctx->gpr[5] = r_5; ctx->gpr[6] = r_6;")
++
++    def test_loop_back_edge_carries_dirty(self):
++        # r4 written after the call reaches the call again through the back edge: it must be stored there
++        out = strip(localize_body(body("loc_00100000:",
++                                       "ctx->lr = 0x00100008; func_00100100(ctx); DRAIN_TRAMPOLINE(ctx);",
++                                       "ctx->gpr[4] = ctx->gpr[4] + 1;",
++                                       "if (((ctx->cr >> 3) & 1)) goto loc_00100000;",
++                                       "return;")))
++        self.assertEqual(out[2], "ctx->gpr[4] = r_4;")
++
++    def test_switch_and_syscall_are_escapes(self):
++        sw = "switch ((uint32_t)ctx->ctr) { case 0x100u: goto loc_00100000; default: ps3_indirect_call(ctx); return; } return;"
++        out = strip(localize_body(body("loc_00100000:",
++                                       "ctx->ctr = ctx->gpr[9];",
++                                       "lv2_syscall(ctx);",
++                                       "ctx->gpr[3] = ctx->gpr[3] + 1;",
++                                       sw)))
++        self.assertIn("ctx->ctr = l_ctr;", out)
++        self.assertIn("lv2_syscall(ctx);", out)
++        self.assertEqual(out[-1], sw)
++        self.assertEqual(out[-2], "ctx->gpr[3] = r_3;")
++
++    def test_context_fields_left_alone(self):
++        out = strip(localize_body(body("ctx->reserve_addr = (uint32_t)ctx->gpr[3];",
++                                       "vmx_vaddfp(&ctx->vr[1], &ctx->vr[2], &ctx->vr[3], ctx->vscr);",
++                                       "ctx->gpr[0] = ppc_sraw(&ctx->xer, (int32_t)ctx->gpr[9], 3);",
++                                       "return;")))
++        self.assertEqual(out[1], "ctx->reserve_addr = (uint32_t)r_3;")
++        self.assertEqual(out[2], "vmx_vaddfp(&ctx->vr[1], &ctx->vr[2], &ctx->vr[3], ctx->vscr);")
++        self.assertEqual(out[3], "r_0 = ppc_sraw(&l_xer, (int32_t)r_9, 3);")
++        self.assertIn("ctx->xer = l_xer;", out[4])
++
++    def test_decrement_is_a_write(self):
++        out = strip(localize_body(body("ctx->ctr = ctx->gpr[5];",
++                                       "loc_00100004:",
++                                       "if ((--ctx->ctr != 0)) goto loc_00100004;",
++                                       "lv2_syscall(ctx);",
++                                       "if ((--ctx->ctr == 0)) goto loc_00100010;",
++                                       "loc_00100010:",
++                                       "return;")))
++        self.assertIn("if ((--l_ctr != 0)) goto loc_00100004;", out)
++        self.assertEqual(out[out.index("lv2_syscall(ctx);") - 1], "ctx->ctr = l_ctr;")
++        self.assertEqual(out[-2:], ["ctx->ctr = l_ctr;", "return;"])
++
++    def test_source_only_listed(self):
++        src = "\n".join(["void func_00100000(ppu_context* ctx) {", I + "ctx->gpr[3] = 1;", I + "return;", "}",
++                         "void func_00100100(ppu_context* ctx) {", I + "ctx->gpr[3] = 2;", I + "return;", "}"])
++        new, done = localize_source(src, {"func_00100100"})
++        self.assertEqual(done, ["func_00100100"])
++        self.assertIn(I + "ctx->gpr[3] = 1;", new)
++        self.assertIn("r_3 = 2;", new)
++
++
++if __name__ == "__main__":
++    unittest.main()
 diff --git a/tools/test_spu_call_reload.py b/tools/test_spu_call_reload.py
 new file mode 100644
 index 00000000..fa9ee6cf
