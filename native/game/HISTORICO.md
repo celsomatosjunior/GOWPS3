@@ -268,6 +268,25 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**25/11/2026: listas EDGE em até 3 SPUs, no padrão (+4,2 quadros reais/s).**
+- Linha do tempo do quadro (`PS3_FTRACE` + `RSX_FIFO_TIMELOG`): ninguém saturado; o RSX espera o label 0x51 ~93%
+  do tempo, as três listas EDGE são seriais e cada uma dura ~o quadro inteiro, ocupada ~60%; o PPU dorme até ela
+  acabar. Os buracos na lista são falta de job, nunca falta de SPU (as SPUs 3/4 ficam ociosas). O rabo de ~30 ms
+  de fila EDGE depois que o PPU para de produzir é o que encurta com a lista em várias SPUs.
+- O jogo registra as listas EDGE com maxContention 1, mas monta 3 anéis de saída (um por SPU 0-2, as únicas que a
+  prioridade deixa) e o endereço dos comandos de cada job vem do produtor (PARAMS+4): 0 sobreposições em 750 mil
+  jobs com 3 SPUs. `gow3_build.py rodar` passa a usar `SPURS_MAXCONT_WID=8:3,9:3,10:3` (vazio desliga).
+- Os travamentos no boot que apareciam com isso (~6-10% das inicializações, ~13 s, RSX parado num buraco do
+  FIFO) eram nossos, nos núcleos EDGE nativos locais: a configuração lida com `static on = -1, sombra = -1` na
+  primeira chamada deixava uma segunda thread ver `sombra` ainda -1 e entrar no modo sombra, que restaura a LS de
+  um buffer estático compartilhado (a LS de outro contexto). Achado com um vigia por registradores de depuração
+  sobre o spuNum da LS e a pilha da escrita. Corrigido nos núcleos (sombra antes de on, com ordem); o flag por
+  thread "job tomado" do caminho direto também virou uma tabela por EA de comandos.
+- A/B no mesmo exe, 10 pares: quadros reais/s +3,9 +4,1 +3,1 +4,4 +4,4 +5,1 +4,5 +2,8 +4,3 +5,1 (média +4,2,
+  ~14,9 -> ~19,2); 40 boots e 21 rodadas (uma de 1.200 s, imagem conferida) sem travamento nem erro do RSX.
+  O us/job sobe (~23 -> ~26: os núcleos do host disputados); o que conta é o quadro real. Exe local `exe_pd27`.
+- Medido e descartado: o laço de vértices 0x9530 nativo (só ~3% do EDGE).
+
 **24/11/2026: recarga do módulo EDGE sem o caminho do canal, no padrão.**
 - `gow3_wws_exec.c`: os quatro GETs do módulo por job chamam direto `spu_overlay_get_unchanged` /
   `spu_overlay_note_get` (GOW3_WWS_ATALHO, padrão ligado; 0 desliga). A/B no mesmo exe, 10 pares: us/job -0,71

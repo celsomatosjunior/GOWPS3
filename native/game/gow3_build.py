@@ -765,6 +765,12 @@ def step_rodar(args, work: Path, state: dict, progress):
     # que o kernel só sonda de tempos em tempos (as listas Wws sem chute), ficava sem vez: o jogo travou 2 vezes em 15
     # na inicialização. 1024 repetições são ~50 ms.
     env.setdefault("SPURS_PM_STICKY", "1024")
+    # As listas EDGE (wids 8-10, EDGE0/1/2) em até 3 SPUs ao mesmo tempo. O jogo as registra com maxContention 1, mas
+    # monta 3 anéis de saída (um por SPU 0-2, onde a prioridade deixa as listas rodar), e o endereço dos comandos de
+    # cada job vem do produtor: a ordem de execução não importa. O rabo da fila EDGE de cada quadro (o PPU espera por
+    # ele) encurta. A/B 25/11, 10 pares: +4,2 q/s reais (~14,9 -> ~19,2); 0 travamentos em 40 boots e 20 rodadas.
+    # (Os travamentos de antes eram uma corrida nos núcleos EDGE nativos locais, já corrigida.) Vazio desliga.
+    env.setdefault("SPURS_MAXCONT_WID", "8:3,9:3,10:3")
     # SPURS_PM_AFFINITY=1 (cada thread de SPU num núcleo próprio) dava ~1% (us/job(60s) ~48,0 -> ~47,5), mas travava a
     # abertura às vezes (6 em 34 execuções com ela, 0 em 22 sem): fica desligada.
     # O policy module Wws reenvia o código do job a cada job (~100 mil GETs por segundo): compara só o trecho
