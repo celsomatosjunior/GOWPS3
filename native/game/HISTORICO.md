@@ -287,9 +287,16 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
   +0,57 +1,01 (média +0,50; médias pareadas +1,07), 0 divergências; 30 boots, 1.200 s e saves (carregar, salvar
   novo, reabrir) certos. Ampliar para 337 funções (todas com >= 3 amostras) foi neutro contra o rl58.
   Exe local `exe_rl58` (lista `GOW3_trabalho/scripts_locais/ppu_rl_58.txt`).
-- Próximo candidato (lado SPU): a lista Wws `BrBDblBufWrkld` (wid 6, prioridade 1, contenção 1) é quem as listas
-  EDGE mais esperam nos buracos (385 buracos, ~0,86 s em ~8 s de rastro); antes de dar mais SPUs a ela, provar
-  que os jobs não dependem da ordem (como foi feito para a EDGE).
+- Medido depois, todos neutros e desligados: 337 funções em locais (contra 58), PGO do SPU sobre o rl58, a
+  instância SPURS "Little" com 2 SPUs (`SPURS_NSPUS="Little:2"`, novo no runtime, desligado), sementes de
+  despacho para os alvos indiretos que o microstep resolvia (~580 mil/s; -1% de us/job da EDGE, quadro igual) e
+  `--ppu-avx2` sobre o rl58.
+- Dependências provadas com um registro de GET/PUT por workload (sonda local): os jobs da `BrBDblBufWrkld`
+  (wid 6) e da `ModelServerPrep` (wid 4) leem dados gravados pelo job imediatamente anterior — não dar mais SPUs
+  a essas listas. A wid 6 nem está no caminho crítico (deixá-la mais lenta não muda o quadro).
+- Linha do tempo com o rl58: a EDGE termina em ~39 ms do quadro e a `ModelServerPrep` em ~46 ms; quase todo o
+  tempo "ocupado" dela é o gerenciador esperando job novo. Próximo: medir quem alimenta essa lista e onde o PPU
+  principal está nessa fase (os giros em contadores somam ~24% dele).
 
 **25/11/2026: listas EDGE em até 3 SPUs, no padrão (+4,2 quadros reais/s).**
 - Linha do tempo do quadro (`PS3_FTRACE` + `RSX_FIFO_TIMELOG`): ninguém saturado; o RSX espera o label 0x51 ~93%
