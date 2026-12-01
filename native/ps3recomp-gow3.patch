@@ -8492,6 +8492,133 @@ index 00000000..b2047997
 +        with open(p, "w", encoding="utf-8", newline="\n") as f:
 +            f.write(text)
 +        print(f"{p}: {n} operands wrapped")
+diff --git a/tools/spu_fuse_cycle.py b/tools/spu_fuse_cycle.py
+new file mode 100644
+index 00000000..f69ac731
+--- /dev/null
++++ b/tools/spu_fuse_cycle.py
+@@ -0,0 +1,121 @@
++#!/usr/bin/env python3
++"""Append the chunks of a hot SPU loop to one host function (run after spu_inline_fallthrough.py and
++spu_fuse_leaf.py, before spu_reg_locals.py).
++
++spu_inline_fallthrough.py only pastes the chunk that starts right after a function. A loop whose body jumps
++backwards or forwards between chunks stays split: in God of War III's job 912f (image 208, the ModelServerPrep
++list) the box-test loop runs 4948 -> 4C00 -> 4C10 -> 4C1C -> 4A40 -> 4948, and every SPU_DIRECT between two
++C functions stores the registers one wrote and the next one loads them again, three times a pass.
++
++For a spec "HOST:CHUNK,CHUNK..." (addresses in hex) this pass appends, after the host's last statement, the
++current body of each listed chunk (as the earlier passes left it, fall-throughs included) behind the chunk's
++entry label. The host's last statement must be a terminator (a tail SPU_DIRECT, SPU_RET or return), so the
++appended code is reached only through its labels; spu_reg_locals.py then turns an SPU_DIRECT to a label of
++the same function into a local goto (SPU_DIRECT_LOCAL_OK keeps the per-hop checks). The chunks keep their own
++functions for every other way in. A chunk whose labels already appear in the host is skipped (the host
++already holds it), so labels stay unique. Nothing else changes: the same statements, in the same order inside
++each chunk; only the hops between the listed chunks become gotos.
++"""
++from __future__ import annotations
++
++import re
++import sys
++
++_SIG = re.compile(r"^void (\w+_spu_func_([0-9A-Fa-f]{8}))\(spu_context\* ctx\) \{$")
++_LAB = re.compile(r"^\s*(loc_[0-9A-Fa-f]{8}):")
++_TERM = re.compile(r"^\s*(\{ SPU_DIRECT\(ctx, 0x[0-9A-Fa-f]+, \w+\); \}|SPU_RET\(ctx\);|return;)\s*$")
++
++
++def _parse(lines):
++    funcs, i = {}, 0
++    while i < len(lines):
++        m = _SIG.match(lines[i])
++        if m:
++            j = i + 1
++            while j < len(lines) and lines[j] != "}":
++                j += 1
++            funcs[int(m.group(2), 16)] = (m.group(1), i + 1, j)
++            i = j
++        i += 1
++    return funcs
++
++
++def fuse_cycle(text: str, specs: list[str]) -> tuple[str, dict]:
++    """specs: ["4948:4C00,4A40", ...]. Returns the new text and per-host statistics."""
++    lines = text.split("\n")
++    funcs = _parse(lines)
++    body = {a: lines[s:e] for a, (_, s, e) in funcs.items()}
++    stats = {}
++    new_body = {}
++    for spec in specs:
++        host_s, chunks_s = spec.split(":")
++        host = int(host_s, 16)
++        if host not in body:
++            stats[host_s] = "host not in this module"
++            continue
++        cur = list(body[host])
++        k = len(cur) - 1
++        while k >= 0 and not cur[k].strip():
++            k -= 1
++        if k < 0 or not _TERM.match(cur[k]):
++            stats[host_s] = "host does not end in a terminator"
++            continue
++        labels = {m.group(1) for x in cur for m in [_LAB.match(x)] if m}
++        added, skipped = [], []
++        for c_s in chunks_s.split(","):
++            c = int(c_s, 16)
++            if c not in body or c == host:
++                skipped.append(c_s); continue
++            add = list(body[c])
++            lab = f"loc_{c:08X}"
++            if not any(_LAB.match(x) and _LAB.match(x).group(1) == lab for x in add):
++                add = [lab + ":"] + add
++            # A chunk that reaches the host's own code by a pasted fall-through (its body holds a label the host
++            # already has): keep it up to that label and end it with the hop the fall-through replaced, which
++            # spu_reg_locals.py turns into a goto to the host's copy. Only when nothing kept jumps past the cut.
++            pos = next((i for i, x in enumerate(add) if i > 0 and _LAB.match(x) and _LAB.match(x).group(1) in labels
++                        | {f"loc_{host:08X}"}), None)
++            if pos is not None:
++                cut_lab = _LAB.match(add[pos]).group(1)
++                kept = add[:pos]
++                kept_labels = {m.group(1) for x in kept for m in [_LAB.match(x)] if m}
++                gotos = set(re.findall(r"goto (loc_[0-9A-Fa-f]{8});", "\n".join(kept)))
++                if gotos - kept_labels - labels:
++                    skipped.append(c_s); continue
++                a = int(cut_lab[4:], 16)
++                fn = re.sub(r"_spu_func_[0-9A-Fa-f]{8}$", f"_spu_func_{a:08X}", funcs[host][0])
++                add = kept + [f"        {{ SPU_DIRECT(ctx, 0x{a:X}, {fn}); }}"]
++            add_labels = {m.group(1) for x in add for m in [_LAB.match(x)] if m}
++            if add_labels & labels:
++                skipped.append(c_s); continue
++            ka = len(add) - 1
++            while ka >= 0 and not add[ka].strip():
++                ka -= 1
++            if ka < 0 or not _TERM.match(add[ka]):
++                skipped.append(c_s); continue
++            cur = cur[:k + 1] + add + cur[k + 1:]
++            k += len(add)
++            labels |= add_labels
++            added.append(c_s)
++        new_body[host] = cur
++        stats[host_s] = {"added": added, "skipped": skipped, "lines": len(cur)}
++    out, i = [], 0
++    while i < len(lines):
++        m = _SIG.match(lines[i])
++        if m:
++            a = int(m.group(2), 16)
++            _, s, e = funcs[a]
++            out.append(lines[i]); out.extend(new_body.get(a, lines[s:e]))
++            i = e
++            continue
++        out.append(lines[i]); i += 1
++    return "\n".join(out), stats
++
++
++if __name__ == "__main__":
++    path, specs = sys.argv[1], sys.argv[2:]
++    with open(path, encoding="utf-8") as f:
++        t, st = fuse_cycle(f.read(), specs)
++    with open(path, "w", encoding="utf-8", newline="\n") as f:
++        f.write(t)
++    print(st)
 diff --git a/tools/spu_fuse_leaf.py b/tools/spu_fuse_leaf.py
 new file mode 100644
 index 00000000..ff933f7f
@@ -10083,6 +10210,65 @@ index 00000000..b1f01880
 +                                 "        r_4 = spu_fm(r_3, r_3);",
 +                                 "        SPU_RET(ctx);"])
 +        self.assertEqual(out[5].strip(), "r_4 = spu_fm(r_3, r_3);")
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/test_spu_fuse_cycle.py b/tools/test_spu_fuse_cycle.py
+new file mode 100644
+index 00000000..862c0b4b
+--- /dev/null
++++ b/tools/test_spu_fuse_cycle.py
+@@ -0,0 +1,53 @@
++"""Unit tests for spu_fuse_cycle.py."""
++import unittest
++from spu_fuse_cycle import fuse_cycle
++
++P = "jobmod_x_spu_func_"
++SRC = "\n".join([
++    f"void {P}00000100(spu_context* ctx) {{",
++    "        ctx->gpr[3] = spu_ai(ctx->gpr[3], 1);",
++    f"        if (ctx->gpr[4]._u32[0] == 0) {{ SPU_DIRECT(ctx, 0x200, {P}00000200); }}",
++    f"loc_00000110:",
++    "        ctx->gpr[5] = spu_ai(ctx->gpr[5], 1);",
++    f"        {{ SPU_DIRECT(ctx, 0x300, {P}00000300); }}",
++    "}",
++    f"void {P}00000200(spu_context* ctx) {{",
++    "        ctx->gpr[6] = spu_ai(ctx->gpr[6], 2);",
++    f"        {{ SPU_DIRECT(ctx, 0x100, {P}00000100); }}",
++    "}",
++    f"void {P}000000F0(spu_context* ctx) {{",
++    "        ctx->gpr[7] = spu_ai(ctx->gpr[7], 3);",
++    f"loc_00000100:",
++    "        ctx->gpr[3] = spu_ai(ctx->gpr[3], 1);",
++    "        SPU_RET(ctx);",
++    "}",
++    ""])
++
++
++class T(unittest.TestCase):
++    def test_append_with_label(self):
++        out, st = fuse_cycle(SRC, ["100:200"])
++        self.assertEqual(st["100"]["added"], ["200"])
++        host = out.split("}\nvoid")[0]
++        self.assertIn("loc_00000200:", host)
++        self.assertIn("ctx->gpr[6] = spu_ai(ctx->gpr[6], 2);", host)
++        # the chunk keeps its own function
++        self.assertEqual(out.count(f"void {P}00000200("), 1)
++
++    def test_cut_at_host_label(self):
++        out, st = fuse_cycle(SRC, ["100:F0"])
++        self.assertEqual(st["100"]["added"], ["F0"])
++        host = out.split("}\nvoid")[0]
++        self.assertIn("ctx->gpr[7] = spu_ai(ctx->gpr[7], 3);", host)
++        self.assertIn(f"{{ SPU_DIRECT(ctx, 0x100, {P}00000100); }}", host)
++        self.assertEqual(host.count("loc_00000100:"), 0)   # cut before the host's own label
++
++    def test_host_without_terminator_untouched(self):
++        bad = SRC.replace(f"        {{ SPU_DIRECT(ctx, 0x300, {P}00000300); }}\n}}", "        ctx->gpr[9] = ctx->gpr[9];\n}", 1)
++        out, st = fuse_cycle(bad, ["100:200"])
++        self.assertEqual(st["100"], "host does not end in a terminator")
++        self.assertEqual(out, bad)
 +
 +
 +if __name__ == "__main__":

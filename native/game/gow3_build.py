@@ -389,6 +389,12 @@ def add_spu_jobs(args, proj: Path, cm: Path):
                 texto, st = fuse(texto, folhas)
                 if st["fused"] or st["skipped"]:
                     print(f"  {c.parent.name}: folhas fundidas em {st['fused']} chamadas; recusadas {st['skipped']}")
+            ciclos = [x.split(":", 1)[1] for x in (args.spu_fundir_ciclo or "").split(";")
+                      if x and x.split(":", 1)[0] in c.parent.name]
+            if ciclos:   # trechos de um laço quente anexados a uma função (ps3recomp tools/spu_fuse_cycle.py)
+                from spu_fuse_cycle import fuse_cycle
+                texto, st = fuse_cycle(texto, ciclos)
+                print(f"  {c.parent.name}: ciclos {st}")
             texto = localize_source(texto, max_lines=args.fundir_linhas + 100)
             if args.spu_float == "aprox":   # operandos de float a limitar (SPU_AX_CLAMP, ver spu_simd)
                 texto = mark_float_inputs(texto, chains=not args.sem_cadeias, flow=args.fluxo_float, ls_assumed=args.float_ls)[0]
@@ -890,6 +896,9 @@ def main() -> int:
     ap.add_argument("--sem-fundir", action="store_true",
                     help="não juntar a função SPU traduzida com o trecho seguinte (spu_inline_fallthrough.py)")
     ap.add_argument("--fundir-linhas", type=int, default=500, help="tamanho máximo de uma função fundida")
+    ap.add_argument("--spu-fundir-ciclo", default=None,
+                    help="trechos de laços SPU anexados a uma função: <módulo>:<anfitriã>:<trecho>,<trecho>;... "
+                         "(ex. 912f:4948:4C00; ps3recomp tools/spu_fuse_cycle.py; desligado por padrão)")
     ap.add_argument("--spu-ganchos", default="",
                     help="pasta com ganchos.json: chamadas nativas inseridas em funções SPU traduzidas (só local; "
                          "padrão: <trabalho>/edge_nativo, quando existe)")
