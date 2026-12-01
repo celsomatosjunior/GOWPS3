@@ -18,33 +18,38 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 [HISTORICO.md](HISTORICO.md). A origem e a licença de cada componente de terceiros estão em
 [../docs/ORIGEM_COMPONENTES.md](../docs/ORIGEM_COMPONENTES.md).
 
-## Estado atual (18/11/2026)
+## Estado atual (26/11/2026)
 
-- **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 600 s em combate
-  rodam sem travar. Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save, continuar
-  depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
-- **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Fila: (1) o job EDGE inteiro nativo (`jobmod_14561`),
-  em etapas verificadas pela reprodução; (2) o PPU (~44 ms/quadro ocupado) quando o EDGE cair abaixo dele;
-  (3) geradores dos dados locais para a instalação a partir do repositório. Detalhes no HISTORICO (18/11, noite).
-- **Velocidade:** ~12,5-13 quadros reais/s na fase. O RPCS3 faz ~22 na mesma cena, então o nativo está em
-  ~57-60% dele.
-  - O gargalo é a cadeia serial das listas EDGE (wids 8-10) nas SPUs, a ~29,5 us por job.
-  - O RSX fica quase todo ocioso.
+- **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s em
+  combate rodam sem travar. Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
+  continuar depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
+- **Velocidade:** ~19,7 quadros reais/s na luta de referência (~13 em 17/11). O RPCS3 fez ~22 na mesma cena
+  (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
+  - Ganhos desde 18/11: caminho direto do GOW3 no job EDGE, listas EDGE em até 3 SPUs (+4,2 q/s), registradores
+    do PPU em variáveis locais nas 58 funções mais usadas (+0,5 q/s) e otimizações do tradutor SPU conferidas.
+  - O gargalo agora é a espera: o PPU principal passa ~43% do tempo ocupado aguardando as SPUs. As listas
+    `ModelServerPrep` (wid 4) e `BrBDblBufWrkld` (wid 6) dependem do job anterior e não ganham com mais SPUs.
+- **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
 - **Ligado por padrão:**
 
   | O quê | Como desligar |
   |---|---|
   | RSX do RPCS3 (ponte `gpu/`) | `PS3_RSX=live` volta ao live draw D3D12 |
   | Executor Wws próprio nas listas EDGE | `GOW3_WWS_EXEC=0` |
+  | GETs do módulo EDGE sem o caminho do canal | `GOW3_WWS_ATALHO=0` |
+  | Listas EDGE em até 3 SPUs (`SPURS_MAXCONT_WID=8:3,9:3,10:3`, passado pelo `gow3_build.py rodar`) | valor vazio |
   | Relatórios e labels do RSX dentro do lock de linha (corrige a travada do label 0x51) | `PS3_RSX_STORE_LOCK=0` |
-  | No tradutor SPU: `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT` | — |
+  | PUT de SPU na FIFO com o salto-para-si da linha por último (corrige o desync da FIFO) | `SPU_PUT_HOLE_ORDER=0` |
+  | Diagnóstico automático de FIFO, flag do RsxSync e travamento | `GOW3_DIAG=0` |
+  | No tradutor SPU: RZ, `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT`, rotações e gather vetoriais | — |
   | No tradutor SPU: recarga após chamadas | `--no-spu-recarga` |
   | No tradutor SPU: folha 912f:4C48 fundida | `--sem-fundir-folha` |
-  | Núcleos EDGE nativos (locais, `edge_nativo`) | — |
+  | Núcleos EDGE nativos e caminho direto do GOW3 (locais, `edge_nativo`) | — |
+  | Registradores do PPU em variáveis locais (lista local de funções) | sem `--ppu-reg-locais` |
 
 - **Versão funcional:** o ramo `native-recomp`. O ps3recomp de trabalho é o ramo local `integra-17nov`; o
   que vai para o repositório são os patches.
-- **Envio:** aos dois repositórios. O último foi em 18/11; o próximo regular, em 24/11.
+- **Envio:** aos dois repositórios (GOWPS3 e o compartilhado com o Arnaldo), uma vez por semana.
 
 ## Instalação
 
