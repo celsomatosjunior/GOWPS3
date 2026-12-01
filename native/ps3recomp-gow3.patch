@@ -8494,10 +8494,10 @@ index 00000000..b2047997
 +        print(f"{p}: {n} operands wrapped")
 diff --git a/tools/spu_fuse_cycle.py b/tools/spu_fuse_cycle.py
 new file mode 100644
-index 00000000..f69ac731
+index 00000000..1a06da2d
 --- /dev/null
 +++ b/tools/spu_fuse_cycle.py
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,124 @@
 +#!/usr/bin/env python3
 +"""Append the chunks of a hot SPU loop to one host function (run after spu_inline_fallthrough.py and
 +spu_fuse_leaf.py, before spu_reg_locals.py).
@@ -8540,8 +8540,9 @@ index 00000000..f69ac731
 +    return funcs
 +
 +
-+def fuse_cycle(text: str, specs: list[str]) -> tuple[str, dict]:
-+    """specs: ["4948:4C00,4A40", ...]. Returns the new text and per-host statistics."""
++def fuse_cycle(text: str, specs: list[str], max_lines: int = 550) -> tuple[str, dict]:
++    """specs: ["4948:4C00,4A40", ...]. A chunk that would take the host past max_lines lines is skipped (spu_reg_locals.py
++    leaves a longer function in ctx). Returns the new text and per-host statistics."""
 +    lines = text.split("\n")
 +    funcs = _parse(lines)
 +    body = {a: lines[s:e] for a, (_, s, e) in funcs.items()}
@@ -8592,6 +8593,8 @@ index 00000000..f69ac731
 +            while ka >= 0 and not add[ka].strip():
 +                ka -= 1
 +            if ka < 0 or not _TERM.match(add[ka]):
++                skipped.append(c_s); continue
++            if len(cur) + len(add) > max_lines:
 +                skipped.append(c_s); continue
 +            cur = cur[:k + 1] + add + cur[k + 1:]
 +            k += len(add)
