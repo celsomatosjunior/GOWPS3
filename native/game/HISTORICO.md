@@ -268,6 +268,34 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**01/12/2026: mapa do caminho crítico do quadro; fusão de laços SPU (exata, sem ganho de q/s, desligada).**
+- Sondas locais (fora do código publicado): perfil do PPU por fase do quadro (ms desde o pedido de flip), pilha
+  do PPU pelas back chains, perfil só de uma workload, linha dos slots de quadro por atômica, contador de saltos
+  entre funções SPU, span no rastro em volta de uma espera do PPU.
+- **Cadeia do quadro (~51 ms, combate, padrão rl58):** (1) de 0 a ~10 ms o PPU principal gira esperando o anel da
+  `BatchJobList` (wid 5) esvaziar (50–78% das amostras dessas subfases); (2) ~10–18 ms trabalho da lógica, que
+  libera os jobs finais da `RenderJobs`; (3) eles zeram um contador e a EDGE começa logo depois (mediana 0,06 ms);
+  uma lista EDGE zera o slot do quadro anterior em ~27–33 ms e só então o PPU segue; (4) lotes do `ModelServer`:
+  o PPU grava os jobs da `ModelServerPrep` (wid 4, 230 por quadro, cadeia serial) e gira até a wid 3 terminar;
+  (5) apresentação. A sondagem do kernel SPURS não é atraso relevante (`SPURS_PASS_US`/`SPURS_IDLE_BACKOFF`
+  medidos).
+- **Dependências medidas (registro de DMAs, grão de 16 bytes):** RenderJobs = 30 jobs independentes + 5 de
+  junção por ciclo (o gerenciador respeita a barreira com 2 SPUs: 0 violações); BatchJobList: 0 leituras entre
+  jobs. Os jobs 912f da ModelServerPrep são junção no meio da lista (lêem dezenas de jobs anteriores).
+- **Neutros no A/B (8 pares, desligados):** BatchJobList em 2 SPUs (o giro do PPU cai de 6,5 para 3,7 ms por
+  quadro no rastro, mas o quadro não muda acima do ruído); RenderJobs em 2 SPUs (rastro); sementes de despacho
+  na wid 4; fusão maior de trechos (`--fundir-linhas 1500 --fundir-trechos 12`: job 912f +5%, pior).
+- **Fusão de laços SPU** (`ps3recomp tools/spu_fuse_cycle.py`, `gow3_build.py --spu-fundir-ciclo`, desligada):
+  anexa a uma função os trechos de um laço quente que saltavam entre funções C (cada salto gravava e relia
+  dezenas de registradores); as especificações saem de um contador de saltos no jogo (locais). Reprodução: EDGE
+  mediana 29,8 -> 23,8 us/job (-20%), job 912f 911 -> 622 us (-32%), **0 diferenças em 512 x 512 jobs** nas duas
+  capturas. No jogo: ModelServerPrep -10,2% por execução (8 de 8 pares), mas **quadros reais iguais** (-0,01): o
+  tempo ganho vira espera do PPU. Em curso: A/B da fusão junto com a BatchJobList em 2 SPUs.
+- Envio semanal de 01/12 feito (origin native-recomp ef56c61, compartilhado f2f55eb); README novo (edc7149)
+  incorporado por merge.
+- **Pendência para o Celso:** PRs #1 e #2 do Arnaldo no repositório compartilhado, abertos desde 29/10 (o #1 já
+  incorporado; o #2 é um port de teste para macOS sobre o ps3kit). Não fechar nem mesclar sem a decisão dele.
+
 **26/11/2026: registradores do PPU em variáveis locais nas funções quentes (+0,5 quadro real/s).**
 - Onde o PPU principal gasta o tempo no combate (perfil por amostragem, janelas de 64 B do código host): ~43% do
   tempo "ocupado" é espera pelas SPUs — giros em contadores u16 (func_0022F1CC ~98% em dois laços, func_00218700
