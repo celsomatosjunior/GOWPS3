@@ -119131,10 +119131,10 @@ index 00000000..478ee029
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/VKTextureCache.cpp b/gpu/rsx/Emu/RSX/VK/VKTextureCache.cpp
 new file mode 100644
-index 00000000..d9ad0af9
+index 00000000..d9a1f29f
 --- /dev/null
 +++ b/gpu/rsx/Emu/RSX/VK/VKTextureCache.cpp
-@@ -0,0 +1,1751 @@
+@@ -0,0 +1,1780 @@
 +#include "stdafx.h"
 +#include "Emu/RSX/VK/VKGSRenderTypes.hpp"
 +#include "VKTextureCache.h"
@@ -119841,6 +119841,13 @@ index 00000000..d9ad0af9
 +		VkImageType image_type, VkFlags image_flags, VkFlags usage_flags)
 +	{
 +		auto image = find_cached_image(format, width, height, depth, mips, image_type, image_flags, usage_flags, VK_SHARING_MODE_EXCLUSIVE);
++		{
++			static int s_vl = -1;
++			if (s_vl < 0) s_vl = std::getenv("PS3_RSX_VRAMLOG") ? 1 : 0;
++			if (s_vl && !image && u64{width} * height * depth * layers >= (16ull << 20))
++				std::fprintf(stderr, "[vram] temporaria grande: %ux%ux%u camadas %u mips %u vkfmt %d\n",
++					width, height, depth, layers, mips, static_cast<int>(format));
++		}
 +
 +		if (!image)
 +		{
@@ -120195,6 +120202,28 @@ index 00000000..d9ad0af9
 +		ensure(!region.is_locked());
 +
 +		vk::viewable_image* image = nullptr;
++		// PS3_RSX_VRAMLOG (VKPresent.cpp): a texture whose texel count alone passes 16 M (4096x4096).
++		{
++			static int s_vl = -1;
++			if (s_vl < 0) s_vl = std::getenv("PS3_RSX_VRAMLOG") ? 1 : 0;
++			const u64 texels = u64{width} * height * depth * layer;
++			if (s_vl && texels >= (4ull << 20))
++				std::fprintf(stderr, "[vram] textura grande: %ux%ux%u camadas %u mips %u fmt 0x%x pitch %u end 0x%08x ctx %d tipo %d\n",
++					width, height, depth, layer, mipmaps, gcm_format, pitch, rsx_range.start, static_cast<int>(context), static_cast<int>(type));
++			// accumulated texture creations: a line every ~1 GB of texel data (4 bytes a texel), with the last one
++			static u64 s_n = 0, s_bytes = 0, s_next = 1ull << 30;
++			if (s_vl)
++			{
++				s_n++; s_bytes += texels * 4;
++				if (s_bytes >= s_next)
++				{
++					s_next = s_bytes + (1ull << 30);
++					std::fprintf(stderr, "[vram] texturas criadas: %llu (~%llu MB); ultima %ux%ux%u camadas %u fmt 0x%x end 0x%08x ctx %d\n",
++						static_cast<unsigned long long>(s_n), static_cast<unsigned long long>(s_bytes >> 20),
++						width, height, depth, layer, gcm_format, rsx_range.start, static_cast<int>(context));
++				}
++			}
++		}
 +		if (region.exists())
 +		{
 +			image = dynamic_cast<vk::viewable_image*>(region.get_raw_texture());
@@ -124929,10 +124958,10 @@ index 00000000..81f65b35
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/vkutils/data_heap.cpp b/gpu/rsx/Emu/RSX/VK/vkutils/data_heap.cpp
 new file mode 100644
-index 00000000..b4cba69a
+index 00000000..a4eb1a0b
 --- /dev/null
 +++ b/gpu/rsx/Emu/RSX/VK/vkutils/data_heap.cpp
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,279 @@
 +#include "barriers.h"
 +#include "data_heap.h"
 +#include "device.h"
@@ -124944,6 +124973,8 @@ index 00000000..b4cba69a
 +#include "Emu/system_config.h"
 +
 +#include <memory>
++#include <cstdio>
++#include <cstdlib>
 +
 +namespace vk
 +{
@@ -125036,6 +125067,14 @@ index 00000000..b4cba69a
 +		// Create new heap. All sizes are aligned up by 64M, upto 1GiB
 +		const usz size_limit = (m_flags & heap_pool_fixed_size) ? initial_size : 1024 * 0x100000;
 +		usz aligned_new_size = utils::align(m_size + size, 64 * 0x100000);
++		// PS3_RSX_VRAMLOG (VKPresent.cpp): each growth of a data heap (vertex/index/uniform data), with the request.
++		{
++			static int s_vl = -1;
++			if (s_vl < 0) s_vl = std::getenv("PS3_RSX_VRAMLOG") ? 1 : 0;
++			if (s_vl)
++				std::fprintf(stderr, "[vram] heap %s cresce: atual %llu MB, pedido %llu KB\n", m_name,
++					static_cast<unsigned long long>(m_size >> 20), static_cast<unsigned long long>(size >> 10));
++		}
 +
 +		if (aligned_new_size >= size_limit)
 +		{
