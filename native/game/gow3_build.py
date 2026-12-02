@@ -826,6 +826,11 @@ def step_rodar(args, work: Path, state: dict, progress):
     # estouro finito dá +-FLT_MAX em vez de Inf. O build --spu-rz (SPU_AX_RZ, sem os limites dos resultados)
     # precisa dele.
     env.setdefault("SPU_RZ", "1")
+    # DMA de SPU em página comprometida que o RSX protege (vigia de escrita/texturas): passa e cai no mesmo
+    # tratador de faltas de um store do PPU, em vez de ser descartado como "não comprometido". As tarefas MLAA
+    # (quadro em 0x70A80000..) tinham todos os DMAs descartados, cada um pagando um VirtualQuery; com isto o
+    # MLAA termina antes e libera a EDGE/RSX (A/B 8 pares 02/12: +3,68 q/s reais). SPU_DMA_PROT_OK=0 desliga.
+    env.setdefault("SPU_DMA_PROT_OK", "1")
     if env.get("SPU_RZ") == "0" and getattr(args, "spu_rz", False):
         print("aviso: SPU_RZ=0 com um build --spu-rz (sem limites dos resultados): estouros viram Inf/NaN; "
               "use um build --no-spu-rz para medir sem RZ", file=sys.stderr)

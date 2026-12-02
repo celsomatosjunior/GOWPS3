@@ -268,6 +268,26 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**02/12/2026 (tarde): MLAA com os DMAs de volta — ~18,6 -> ~22,3 q/s reais (INTEGRADO).**
+- Cadeia do quadro medida com sondas novas (ps3recomp, por variável: `GCM_LABEL_POLL`, `SPU_PUT_WATCH`,
+  `SPURS_KICK_POLL`, `SPURS_RC_LOG`, `SPU_IMG_TEMPO`, `SPU_WWSTRACE_LEVE`): o label 0x51 que o RSX espera
+  (~46 ms -> ~21 ms do quadro seguinte) é gravado pelas 5 tarefas MLAA, que logo depois põem readyCount=3 na lista
+  EDGE A; a EDGE (e o RSX) só andam quando o MLAA termina. O MLAA ficava ativo de ~33 ms até ~23 ms do quadro
+  seguinte, com ~48% do tempo no ntdll chamado de `mfc_do_transfer`.
+- Causa: **todos os DMAs do MLAA no quadro em memória principal (0x70A80000..) eram descartados** (10,7 milhões de
+  "SKIP ... EA not committed" numa rodada de 130 s): `mfc_ea_range_committed` recusava página comprometida com
+  PAGE_NOACCESS/GUARD (o RSX protege essas páginas para vigiar escritas) e não guardava a resposta, então cada DMA
+  pagava um VirtualQuery e não transferia nada.
+- Correção (ps3recomp `integra-17nov` ecb2ec26 + 9d1c93f8): `SPU_DMA_PROT_OK=1` deixa passar a página comprometida
+  e protegida (a cópia cai no mesmo tratador de faltas de um store do PPU) e a guarda no bitmap; o passo `rodar`
+  liga por padrão (`SPU_DMA_PROT_OK=0` desliga).
+- Validação: A/B 8 pares de 330 s (lb58 x lb58 + opção): **18,57 -> 22,25 q/s reais, +3,68 (t 15,6, 8/8), 0 erros**;
+  combate de 1200 s (flips até 1199 s, 0 erros, 0 SKIPs); 30 boots de 55 s sem travar; saves em cópias de trabalho
+  (autosave carrega; save manual carrega, grava um novo e o novo recarrega no templo, imagem certa; saves
+  restaurados). Conferência do build integrado só com os padrões: 22,94 q/s reais, 0 SKIPs.
+- Observação: os roteiros de menu precisam de toque curto (`0x0040:1`): com o jogo mais rápido um "baixo" de 4
+  leituras desce duas linhas.
+
 **02/12/2026: a instalação limpa gera os próprios dados locais (passos `sementes` e `executor`): ~1 -> ~19 q/s reais.**
 - `gow3_build.py --passos sementes`: roda o exe com `SPU_INTERP_PCLOG`, divide os pcs por módulo
   (`native/tools/jobmod_seeds.py`, juntando às sementes anteriores) e retraduz os módulos de job com
