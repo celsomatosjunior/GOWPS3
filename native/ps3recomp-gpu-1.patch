@@ -109927,10 +109927,10 @@ index 00000000..12a4b87e
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/VKPresent.cpp b/gpu/rsx/Emu/RSX/VK/VKPresent.cpp
 new file mode 100644
-index 00000000..c31265ff
+index 00000000..e6da85e2
 --- /dev/null
 +++ b/gpu/rsx/Emu/RSX/VK/VKPresent.cpp
-@@ -0,0 +1,1336 @@
+@@ -0,0 +1,1353 @@
 +#include "stdafx.h"
 +#include "VKCommandStream.h"
 +#include "VKGSRender.h"
@@ -110410,6 +110410,23 @@ index 00000000..c31265ff
 +	{
 +		extern void ps3recomp_vtx_stats_frame_end();
 +		ps3recomp_vtx_stats_frame_end();
++	}
++	// PS3_RSX_VRAMLOG=<n>: every n flips, the VRAM the RSX holds per pool (MB), to see how and when the texture
++	// cache outgrows its quota before a VK_ERROR_OUT_OF_DEVICE_MEMORY. A diagnostic; unset, nothing is done.
++	{
++		static int s_vl = -1;
++		if (s_vl < 0) { const char* e = std::getenv("PS3_RSX_VRAMLOG"); s_vl = e ? std::max(1, std::atoi(e)) : 0; }
++		static u64 s_vn = 0;
++		if (s_vl && (++s_vn % static_cast<u64>(s_vl)) == 0)
++		{
++			std::fprintf(stderr, "[vram] flip %llu: textura %llu superficie %llu rascunho %llu sistema %llu troca %llu MB\n",
++				static_cast<unsigned long long>(s_vn),
++				vk::vmm_get_application_pool_usage(vk::VMM_ALLOCATION_POOL_TEXTURE_CACHE) >> 20,
++				vk::vmm_get_application_pool_usage(vk::VMM_ALLOCATION_POOL_SURFACE_CACHE) >> 20,
++				vk::vmm_get_application_pool_usage(vk::VMM_ALLOCATION_POOL_SCRATCH) >> 20,
++				vk::vmm_get_application_pool_usage(vk::VMM_ALLOCATION_POOL_SYSTEM) >> 20,
++				vk::vmm_get_application_pool_usage(vk::VMM_ALLOCATION_POOL_SWAPCHAIN) >> 20);
++		}
 +	}
 +	// PS3_RSX_GOWA_SHARP: the snapshot stands for the MLAA round's image only
 +	// between the frame's copy and its composite. Early in the next frame the
@@ -115983,10 +116000,10 @@ index 00000000..ada374a8
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/VKResourceManager.cpp b/gpu/rsx/Emu/RSX/VK/VKResourceManager.cpp
 new file mode 100644
-index 00000000..502821ac
+index 00000000..43d0f8e6
 --- /dev/null
 +++ b/gpu/rsx/Emu/RSX/VK/VKResourceManager.cpp
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,309 @@
 +#include "stdafx.h"
 +#include "VKResourceManager.h"
 +#include "VKGSRender.h"
@@ -116113,6 +116130,15 @@ index 00000000..502821ac
 +		}
 +
 +		g_vmm_stats.pool_usage[pool] += memory_size;
++		// PS3_RSX_VRAMLOG (VKPresent.cpp): any single allocation of 64 MB or more, with its pool and the pool's total.
++		{
++			static int s_vl = -1;
++			if (s_vl < 0) s_vl = std::getenv("PS3_RSX_VRAMLOG") ? 1 : 0;
++			if (s_vl && memory_size >= (64ull << 20))
++				std::fprintf(stderr, "[vram] alocacao grande: %llu MB pool %d (pool agora %llu MB) tipo 0x%x\n",
++					static_cast<unsigned long long>(memory_size >> 20), static_cast<int>(pool),
++					static_cast<unsigned long long>(g_vmm_stats.pool_usage[pool] >> 20), memory_type);
++		}
 +
 +		auto& vmm_size = g_vmm_stats.memory_usage[memory_type];
 +		vmm_size += memory_size;
