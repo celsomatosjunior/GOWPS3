@@ -915,6 +915,47 @@ def step_sementes(args, work: Path, state: dict, progress):
     progress("sementes prontas: rode --passos projeto,compilar")
 
 
+def step_executor(args, work: Path, state: dict, progress):
+    """Passo opcional (fora da lista padrão): gera na máquina do usuário as constantes do executor nativo das listas
+    EDGE (<trabalho>/wws_exec/gow3_wws_const.h, dados do gerenciador do jogo: não vão ao repositório). Roda o exe com
+    o executor desligado e SPU_WWSDUMP (execuções do gerenciador Wws traduzido gravadas inteiras), tira delas o
+    estado estável (native/tools/wws_gera_const.py, que confere cada regra simulando o executor sobre as gravações)
+    e apaga o despejo. Sem o cabeçalho o gow3_wws_exec.c compila vazio e as listas rodam no gerenciador traduzido.
+    Depois: --passos projeto,compilar."""
+    dump = work / "logs" / "wwsdump.bin"
+    if dump.is_file():
+        dump.unlink()
+    (work / "logs").mkdir(parents=True, exist_ok=True)
+    os.environ["SPU_WWSDUMP"] = f"{dump},{args.executor_inicio},{args.executor_execucoes}"
+    os.environ["GOW3_WWS_EXEC"] = "0"
+    segundos = args.segundos
+    args.segundos = args.executor_inicio + 90
+    try:
+        step_rodar(args, work, state, progress)
+    finally:
+        args.segundos = segundos
+        os.environ.pop("SPU_WWSDUMP", None)
+        os.environ.pop("GOW3_WWS_EXEC", None)
+    if not dump.is_file() or dump.stat().st_size < (1 << 20):
+        raise StepError(f"o despejo {dump} ficou vazio: a execução chegou às listas EDGE (fase com geometria)?")
+    destino = work / "wws_exec"
+    destino.mkdir(exist_ok=True)
+    gera = Path(__file__).resolve().parent.parent / "tools" / "wws_gera_const.py"
+    h = destino / "gow3_wws_const.h"
+    r = subprocess.run([sys.executable, str(gera), str(dump), str(h)], capture_output=True, text=True,
+                       cwd=str(gera.parent))
+    progress("executor: " + " | ".join(l for l in r.stdout.splitlines() if l.strip())[-600:])
+    if r.returncode or not h.is_file():
+        raise StepError("wws_gera_const.py: " + (r.stderr or r.stdout)[-2000:])
+    m = re.search(r"entrada idêntica (\d+)/(\d+), fim idêntico (\d+)/(\d+)", r.stdout)
+    if not m or int(m.group(2)) == 0 or int(m.group(1)) < 0.9 * int(m.group(2)) or int(m.group(3)) < 0.9 * int(m.group(4)):
+        h.unlink()
+        raise StepError("a simulação do executor não bate com as gravações (cabeçalho apagado): " + (m.group(0) if m else "?"))
+    dump.unlink()
+    state["executor"] = {"cabecalho": str(h), "simulacao": m.group(0)}
+    progress("executor pronto: rode --passos projeto,compilar")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--jogo", help="pasta do jogo (a que contém PS3_GAME)")
@@ -923,6 +964,10 @@ def main() -> int:
     ap.add_argument("--ps3recomp", required=True, help="checkout do ps3recomp (versão fixada + patches do projeto)")
     ap.add_argument("--trabalho", required=True, help="pasta de trabalho (tudo o que é gerado fica aqui)")
     ap.add_argument("--passos", default=",".join(STEPS), help="passos a rodar, em ordem (padrão: todos)")
+    ap.add_argument("--executor-inicio", type=int, default=120,
+                    help="passo executor: segundos até começar a gravar as execuções do gerenciador")
+    ap.add_argument("--executor-execucoes", type=int, default=400,
+                    help="passo executor: execuções gravadas (~1 MB cada)")
     ap.add_argument("--segundos-sementes", type=int, default=300,
                     help="duração da execução do passo sementes (opcional; ver step_sementes)")
     ap.add_argument("--arquivos", type=int, default=96, help="arquivos .cpp da tradução (mais = menos memória por arquivo)")
@@ -1035,11 +1080,12 @@ def main() -> int:
             f.write(line + "\n")
 
     funcs = {"elf": step_elf, "carregar": step_carregar, "traduzir": step_traduzir, "projeto": step_projeto,
-             "compilar": step_compilar, "rodar": step_rodar, "sementes": step_sementes}
+             "compilar": step_compilar, "rodar": step_rodar, "sementes": step_sementes,
+             "executor": step_executor}
     steps = [s.strip() for s in args.passos.split(",") if s.strip()]
     for s in steps:
         if s not in funcs:
-            ap.error(f"passo desconhecido: {s} (passos: {', '.join(STEPS)}, sementes)")
+            ap.error(f"passo desconhecido: {s} (passos: {', '.join(STEPS)}, sementes, executor)")
     ok = True
     for s in steps:
         progress(f"== {s} ==")

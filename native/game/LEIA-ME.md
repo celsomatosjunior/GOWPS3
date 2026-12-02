@@ -122,6 +122,17 @@ e não percebe uma ponte velha.
    Quanto mais do jogo a execução passar (abertura, fase, combate), mais entradas; rodar de novo junta as novas às
    anteriores. Teste de 02/12 (módulos traduzidos sem sementes, sem os ganchos da EDGE): 1,88 -> 18,55 q/s reais.
 
+   **Executor nativo das listas EDGE (recomendado):** o passo opcional `executor` roda o jogo com o executor
+   desligado e `SPU_WWSDUMP`, tira das execuções gravadas do gerenciador Wws o estado estável
+   (`native/tools/wws_gera_const.py`, que confere as regras simulando o executor) e grava
+   `<trabalho>\wws_exec\gow3_wws_const.h` (dados do jogo: não vão ao repositório); o despejo (~400 MB) é apagado.
+   ```powershell
+   python native\game\gow3_build.py <mesmas opções> --passos executor
+   python native\game\gow3_build.py <mesmas opções> --passos projeto,compilar
+   ```
+   Teste de 02/12 (sementes do passo anterior, cabeçalho gerado do zero, sem os ganchos da EDGE): 18,97 q/s reais,
+   executor com 0 divergências.
+
 ### libsre (LLE seletivo da LFQueue)
 
 O ps3recomp não tem `_cellSpursLFQueuePushBody`, e o consumidor da fila é o código SPU do jogo. Por isso a libsre
@@ -238,7 +249,7 @@ Os roteiros de teste usados no desenvolvimento ficam fora do repositório:
 | Nome dos saves novos com data errada (`BCES00510-18446743773817603022`) | sempre, no Windows | Corrigido em 18/11: a syscall 145 (`time()`) dava o tempo desde que o PC ligou, não a hora real |
 | Lista de saves na ordem alfabética do Windows: "Carregar" abria um save manual em vez do autosave | sempre | Corrigido em 18/11: a lista segue `sortType`/`sortOrder` e o foco (`focusPosition`) pedidos pelo jogo |
 | O diálogo de escolha de save do sistema não é desenhado (vale o foco inicial do jogo) | — | Aberto; `PS3_SAVEDATA_ESCOLHA` para testes |
-| **Instalação só a partir do repositório roda lenta:** compila e joga (boot, menu, fase, autosave), mas a ~1 q/s | sempre (18/11) | Em parte resolvido. O caminho rápido usa dados gerados aqui e que não vão ao repositório: as sementes dos módulos de job (sem elas o job EDGE custa ~950 us, quase tudo no interpretador), `wws_exec\gow3_wws_const.h` (executor) e `edge_nativo\` (ganchos). Instalação limpa + sementes: 35,5 us/job, 9,9 q/s; + executor e ganchos: 29,0 us/job, 12,2 q/s (= o nosso). **02/12: as sementes já saem do passo `sementes` (1,88 -> 18,55 q/s reais no teste, sem os ganchos).** Faltam o gerador do executor (`gow3_wws_const.h`) e os ganchos da EDGE na máquina do usuário |
+| **Instalação só a partir do repositório roda lenta:** compila e joga (boot, menu, fase, autosave), mas a ~1 q/s | sempre (18/11) | Em parte resolvido. O caminho rápido usa dados gerados aqui e que não vão ao repositório: as sementes dos módulos de job (sem elas o job EDGE custa ~950 us, quase tudo no interpretador), `wws_exec\gow3_wws_const.h` (executor) e `edge_nativo\` (ganchos). Instalação limpa + sementes: 35,5 us/job, 9,9 q/s; + executor e ganchos: 29,0 us/job, 12,2 q/s (= o nosso). **02/12: os passos `sementes` e `executor` geram as sementes e o `gow3_wws_const.h` na máquina do usuário (1,88 -> 18,97 q/s reais no teste, sem os ganchos).** Falta gerar os ganchos da EDGE (`edge_nativo`), hoje pouco relevantes no quadro |
 | Progressão além da Tumba de Ares | — | Na fila |
 
 Nada do que é gerado (código traduzido, executável, logs com endereços do jogo) deve ir para o GitHub. A guarda
