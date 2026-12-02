@@ -858,6 +858,63 @@ def step_rodar(args, work: Path, state: dict, progress):
     progress(f"Execução: {ended}; " + ", ".join(f"{k}={v}" for k, v in counts.items()))
 
 
+def step_sementes(args, work: Path, state: dict, progress):
+    """Passo opcional (fora da lista padrão): gera na máquina do usuário as sementes dos módulos de job, que não vão
+    ao repositório. Roda o exe compilado com SPU_INTERP_PCLOG (cada pc que o interpretador SPU recebe), divide os pcs
+    por módulo (native/tools/jobmod_seeds.py) e retraduz os módulos de job com --module-funcs
+    (ps3recomp/tools/lift_jobmods.py). Sem sementes o job EDGE passa quase todo pelo interpretador (~950 us/job,
+    ~1 q/s); com elas ~35 us/job. Depois: --passos projeto,compilar. Quanto mais do jogo a execução passar (abertura,
+    fase, combate), mais entradas o registro cobre; rodar de novo junta as novas às anteriores."""
+    if not args.spu_jobs:
+        raise StepError("--spu-jobs é necessário (a pasta dos módulos de job a retraduzir)")
+    jobs = Path(args.spu_jobs).resolve()
+    manifesto = jobs / "jobmods_manifest.json"
+    if not manifesto.is_file():
+        raise StepError(f"{manifesto} não existe: traduza os módulos de job antes (LEIA-ME, SPUs, passo 3)")
+    pcs = log_path(work, "sementes_pcs")
+    antigos = sorted((work / "seeds").glob("seeds_*.txt")) if (work / "seeds").is_dir() else []
+    if pcs.is_file():
+        pcs.unlink()
+    os.environ["SPU_INTERP_PCLOG"] = str(pcs)
+    segundos = args.segundos
+    args.segundos = args.segundos_sementes
+    try:
+        step_rodar(args, work, state, progress)
+    finally:
+        args.segundos = segundos
+        os.environ.pop("SPU_INTERP_PCLOG", None)
+    if not pcs.is_file() or pcs.stat().st_size == 0:
+        raise StepError(f"a execução não gravou pcs em {pcs} (o jogo chegou a rodar jobs?)")
+    entradas = [str(pcs)]
+    antigas = {a.name: set(a.read_text().split()) for a in antigos}   # as sementes de execuções anteriores
+    tools = Path(args.ps3recomp).resolve() / "tools"
+    seeds_py = Path(__file__).resolve().parent.parent / "tools" / "jobmod_seeds.py"
+    r = subprocess.run([sys.executable, str(seeds_py), "--trabalho", str(work), "--manifesto", str(manifesto)] + entradas,
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise StepError("jobmod_seeds.py: " + (r.stderr or r.stdout)[-2000:])
+    progress("sementes por módulo: " + " ".join(r.stderr.split()))
+    mf = re.findall(r'"(--module-funcs=[^"]+)"', r.stdout)
+    if antigas:   # junta as sementes que já existiam às novas (o jobmod_seeds.py grava só as desta execução)
+        for nome, velhas in antigas.items():
+            novo = work / "seeds" / nome
+            atuais = set(novo.read_text().split()) if novo.is_file() else set()
+            novo.write_text("".join(f"{x}\n" for x in sorted(velhas | atuais, key=lambda v: int(v, 16))))
+    ja = {m.split("=", 1)[1].split("=", 1)[0] for m in mf}
+    for nome in antigas:   # módulos que só têm sementes de execuções anteriores
+        prefixo = nome[len("seeds_"):-len(".txt")]
+        if prefixo not in ja:
+            mf.append(f"--module-funcs={prefixo}=@{(work / 'seeds' / nome).as_posix()}")
+    lift = [sys.executable, str(tools / "lift_jobmods.py"), "--engine-elf", str(work / "EBOOT.ELF"), "--base-zero",
+            "--out", str(jobs), "--register", str(jobs / "jobmods_register.c")] + mf
+    progress(f"retraduzindo os módulos de job com {len(mf)} listas de sementes...")
+    r = subprocess.run(lift, capture_output=True, text=True)
+    if r.returncode:
+        raise StepError("lift_jobmods.py: " + (r.stderr or r.stdout)[-2000:])
+    state["sementes"] = {"modulos": len(mf), "pcs": str(pcs)}
+    progress("sementes prontas: rode --passos projeto,compilar")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--jogo", help="pasta do jogo (a que contém PS3_GAME)")
@@ -866,6 +923,8 @@ def main() -> int:
     ap.add_argument("--ps3recomp", required=True, help="checkout do ps3recomp (versão fixada + patches do projeto)")
     ap.add_argument("--trabalho", required=True, help="pasta de trabalho (tudo o que é gerado fica aqui)")
     ap.add_argument("--passos", default=",".join(STEPS), help="passos a rodar, em ordem (padrão: todos)")
+    ap.add_argument("--segundos-sementes", type=int, default=300,
+                    help="duração da execução do passo sementes (opcional; ver step_sementes)")
     ap.add_argument("--arquivos", type=int, default=96, help="arquivos .cpp da tradução (mais = menos memória por arquivo)")
     ap.add_argument("--jobs", type=int, help="compilações em paralelo (padrão: o do Ninja)")
     ap.add_argument("--segundos", type=int, default=120, help="tempo de execução no passo rodar")
@@ -976,11 +1035,11 @@ def main() -> int:
             f.write(line + "\n")
 
     funcs = {"elf": step_elf, "carregar": step_carregar, "traduzir": step_traduzir, "projeto": step_projeto,
-             "compilar": step_compilar, "rodar": step_rodar}
+             "compilar": step_compilar, "rodar": step_rodar, "sementes": step_sementes}
     steps = [s.strip() for s in args.passos.split(",") if s.strip()]
     for s in steps:
         if s not in funcs:
-            ap.error(f"passo desconhecido: {s} (passos: {', '.join(STEPS)})")
+            ap.error(f"passo desconhecido: {s} (passos: {', '.join(STEPS)}, sementes)")
     ok = True
     for s in steps:
         progress(f"== {s} ==")

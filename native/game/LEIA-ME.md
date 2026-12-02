@@ -112,9 +112,15 @@ e não percebe uma ponte velha.
    ```powershell
    python ps3recomp\tools\lift_jobmods.py --engine-elf <trabalho>\EBOOT.ELF --base-zero --out <trabalho>\spu_jobs --register <trabalho>\spu_jobs\jobmods_register.c
    ```
-   Opcional: sementes por módulo (`--module-funcs`), tiradas dos pcs que o interpretador SPU recebe numa execução
-   com `SPU_INTERP_PCLOG` e divididas por `native/tools/jobmod_seeds.py` (ver HISTORICO, 29/10). Elas tiram do
-   interpretador as entradas alcançadas só por salto indireto; o jogo roda sem elas.
+   **Sementes (recomendado, ~1 -> ~18 q/s reais):** depois do primeiro `compilar`, o passo opcional `sementes` roda
+   o jogo com `SPU_INTERP_PCLOG`, divide os pcs por módulo (`native/tools/jobmod_seeds.py`) e retraduz os módulos de
+   job com `--module-funcs`; as sementes ficam em `<trabalho>\seeds` (dados do jogo: não vão ao repositório).
+   ```powershell
+   python native\game\gow3_build.py <mesmas opções> --passos sementes --segundos-sementes 300
+   python native\game\gow3_build.py <mesmas opções> --passos projeto,compilar
+   ```
+   Quanto mais do jogo a execução passar (abertura, fase, combate), mais entradas; rodar de novo junta as novas às
+   anteriores. Teste de 02/12 (módulos traduzidos sem sementes, sem os ganchos da EDGE): 1,88 -> 18,55 q/s reais.
 
 ### libsre (LLE seletivo da LFQueue)
 
