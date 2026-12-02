@@ -2589,10 +2589,10 @@ index 00000000..d9cc719b
 +}
 diff --git a/gpu/bridge/ps3rsx_thread.cpp b/gpu/bridge/ps3rsx_thread.cpp
 new file mode 100644
-index 00000000..3b106f5b
+index 00000000..0cc48b94
 --- /dev/null
 +++ b/gpu/bridge/ps3rsx_thread.cpp
-@@ -0,0 +1,976 @@
+@@ -0,0 +1,983 @@
 +// RPCS3's RSX thread on ps3recomp's GCM state (ps3rsx.h). Built with RPCS3
 +// (MSVC), see gpu/rpcs3_build. GPL-2.0, like RPCS3.
 +//
@@ -2871,6 +2871,13 @@ index 00000000..3b106f5b
 +    // PS3_ANISO=<0-16> (0: the game's own filtering).
 +    if (const char* e = std::getenv("PS3_VSYNC"); e && e[0] == '1')
 +        g_cfg.video.vsync.set(vsync_mode::full);
++    // PS3_VBLANK_RATE=<n> (experiment): the emulated vblank frequency (RPCS3's "Vblank Rate", default 60). A flip the
++    // game asks for in VSYNC mode completes at the next emulated vblank; a higher rate shortens that wait.
++    if (const char* e = std::getenv("PS3_VBLANK_RATE"))
++    {
++        const int v = std::atoi(e);
++        if (v >= 1 && v <= 6000) { g_cfg.video.vblank_rate.set(v); std::fprintf(stderr, "[ps3rsx] vblank rate %d\n", v); }
++    }
 +
 +    // PS3_FPS_LIMIT=<1-1000>: cap the flip rate at this many frames per second.
 +    // frame_limit is `none` above (the launcher only exposes VSync), and RPCS3
