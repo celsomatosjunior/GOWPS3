@@ -268,6 +268,15 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**02/12/2026 (noite): RenderJobs e BatchJobList em 2 SPUs — ~22,6 -> ~23,9 q/s reais (INTEGRADO).**
+- Com o MLAA liberado, o rastro mostrou a RenderJobs (wid 7) sozinha numa SPU de 0 a ~22 ms e a EDGE presa à junção
+  dela (0x649EEC); SPUs 1, 2 e 4 ociosas no meio. Com 7:2 e 5:2 a RenderJobs termina em ~12 ms e o quadro cai de
+  ~47 para ~41-44 ms.
+- A/B 8 pares de 330 s (padrão x `SPURS_MAXCONT_WID=8:4,9:4,10:4,7:2,5:2`): **22,57 -> 23,85, +1,28 (t 10,8, 8/8)**,
+  0 erros; 40 boots sem travar; 1200 s (flips até 1199 s, 0 erros, 24,24 q/s); saves em cópias ok. A EDGE só roda
+  nas SPUs 0-2 (rastro), então o padrão novo do `rodar` fica `8:3,9:3,10:3,7:2,5:2` (mesmo efeito; conferência
+  24,06 q/s reais).
+
 **02/12/2026 (tarde): MLAA com os DMAs de volta — ~18,6 -> ~22,3 q/s reais (INTEGRADO).**
 - Cadeia do quadro medida com sondas novas (ps3recomp, por variável: `GCM_LABEL_POLL`, `SPU_PUT_WATCH`,
   `SPURS_KICK_POLL`, `SPURS_RC_LOG`, `SPU_IMG_TEMPO`, `SPU_WWSTRACE_LEVE`): o label 0x51 que o RSX espera

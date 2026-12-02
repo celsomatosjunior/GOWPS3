@@ -812,7 +812,11 @@ def step_rodar(args, work: Path, state: dict, progress):
     # cada job vem do produtor: a ordem de execução não importa. O rabo da fila EDGE de cada quadro (o PPU espera por
     # ele) encurta. A/B 25/11, 10 pares: +4,2 q/s reais (~14,9 -> ~19,2); 0 travamentos em 40 boots e 20 rodadas.
     # (Os travamentos de antes eram uma corrida nos núcleos EDGE nativos locais, já corrigida.) Vazio desliga.
-    env.setdefault("SPURS_MAXCONT_WID", "8:3,9:3,10:3")
+    # RenderJobs (wid 7) e BatchJobList (wid 5) em até 2 SPUs: com o MLAA liberado (SPU_DMA_PROT_OK) a RenderJobs
+    # sozinha numa SPU (~22 ms) virou o portão da EDGE (junção 0x649EEC); em 2 SPUs ela termina em ~12 ms. A/B 02/12,
+    # 8 pares: +1,28 q/s reais (22,57 -> 23,85, t 10,8); 40 boots, 1200 s e saves sem falhas. (Testado como
+    # 8:4,9:4,10:4,7:2,5:2: a EDGE só roda nas SPUs 0-2, então 4 e 3 dão o mesmo.)
+    env.setdefault("SPURS_MAXCONT_WID", "8:3,9:3,10:3,7:2,5:2")
     # SPURS_PM_AFFINITY=1 (cada thread de SPU num núcleo próprio) dava ~1% (us/job(60s) ~48,0 -> ~47,5), mas travava a
     # abertura às vezes (6 em 34 execuções com ela, 0 em 22 sem): fica desligada.
     # O policy module Wws reenvia o código do job a cada job (~100 mil GETs por segundo): compara só o trecho
