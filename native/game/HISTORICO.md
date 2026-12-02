@@ -268,6 +268,19 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**02/12/2026: a instalação limpa gera os próprios dados locais (passos `sementes` e `executor`): ~1 -> ~19 q/s reais.**
+- `gow3_build.py --passos sementes`: roda o exe com `SPU_INTERP_PCLOG`, divide os pcs por módulo
+  (`native/tools/jobmod_seeds.py`, juntando às sementes anteriores) e retraduz os módulos de job com
+  `--module-funcs`. Teste com os módulos traduzidos sem sementes e sem os ganchos da EDGE: **1,88 -> 18,55 q/s
+  reais**, 0 erros (as sementes novas têm mais entradas que as nossas antigas).
+- `gow3_build.py --passos executor`: roda com o executor desligado e `SPU_WWSDUMP`, gera
+  `<trabalho>\wws_exec\gow3_wws_const.h` (`native/tools/wws_gera_const.py`, `wws_dump.py`, `wws_sim.py`), exige que a
+  simulação do executor bata com >= 90% das gravações e apaga o despejo. Teste com o cabeçalho gerado do zero:
+  simulação 395/396 e 396/396, **18,97 q/s reais**, executor com 0 divergências.
+- Fica faltando gerar os ganchos da EDGE (`edge_nativo`), hoje de pouco efeito no quadro.
+- A/B estendido (16 pares) da fusão de laços SPU + BatchJobList em 2 SPUs: +0,31 q/s (erro padrão 0,19), 10 de
+  16 positivos: provável ganho pequeno, não confirmado; segue desligado.
+
 **01/12/2026: mapa do caminho crítico do quadro; fusão de laços SPU (exata, sem ganho de q/s, desligada).**
 - Sondas locais (fora do código publicado): perfil do PPU por fase do quadro (ms desde o pedido de flip), pilha
   do PPU pelas back chains, perfil só de uma workload, linha dos slots de quadro por atômica, contador de saltos
