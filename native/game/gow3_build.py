@@ -389,7 +389,10 @@ def add_spu_jobs(args, proj: Path, cm: Path):
                 texto, st = fuse(texto, folhas)
                 if st["fused"] or st["skipped"]:
                     print(f"  {c.parent.name}: folhas fundidas em {st['fused']} chamadas; recusadas {st['skipped']}")
-            spec = args.spu_fundir_ciclo or ""
+            spec = args.spu_fundir_ciclo
+            if spec is None and (proj.parent / "ciclos" / "ciclos.txt").is_file():   # gerado pelo passo ciclos
+                spec = "@" + str(proj.parent / "ciclos" / "ciclos.txt")
+            spec = spec or ""
             if spec.startswith("@"):   # @arquivo: uma especificação por linha (ou separadas por ;)
                 spec = ";".join(Path(spec[1:]).read_text(encoding="utf-8").split())
             ciclos = [x.split(":", 1)[1] for x in spec.split(";") if x and x.split(":", 1)[0] in c.parent.name]
@@ -924,6 +927,45 @@ def step_sementes(args, work: Path, state: dict, progress):
     progress("sementes prontas: rode --passos projeto,compilar")
 
 
+def step_ciclos(args, work: Path, state: dict, progress):
+    """Passo opcional (fora da lista padrão): gera na máquina do usuário as especificações da fusão de laços SPU
+    (--spu-fundir-ciclo), que dependem de contagens no jogo e não vão ao repositório. Instrumenta os saltos entre
+    funções dos módulos de job já processados (native/tools/ciclos_instr.py), compila, roda o jogo e, das contagens,
+    escreve <trabalho>/ciclos/ciclos.txt (native/tools/ciclos_specs.py). Depois: --passos projeto,compilar (o passo
+    projeto usa o arquivo sozinho quando --spu-fundir-ciclo não é dado; ele também regrava as fontes sem a
+    instrumentação). Medido em 02/12: +0,6 q/s reais. Quanto mais do jogo a execução passar, melhores as contagens."""
+    rl = work / "projeto" / "spu_jobs_rl"
+    fontes = sorted(rl.glob("jobmod_*/spu_recomp.c"))
+    if not args.spu_reg_locais or not fontes:
+        raise StepError("o passo ciclos precisa do projeto com os módulos de job processados (--spu-reg-locais e "
+                        "--spu-jobs; rode antes --passos projeto)")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    from ciclos_instr import instrumenta
+    total = 0
+    for f in fontes:
+        total += instrumenta(str(f))[1]
+    progress(f"saltos instrumentados: {total} em {len(fontes)} módulos; compilando...")
+    step_compilar(args, work, state, progress)
+    segundos = args.segundos
+    args.segundos = args.segundos_ciclos
+    try:
+        step_rodar(args, work, state, progress)
+    finally:
+        args.segundos = segundos
+    lp = log_path(work, "rodar")
+    specs_py = Path(__file__).resolve().parent.parent / "tools" / "ciclos_specs.py"
+    r = subprocess.run([sys.executable, str(specs_py), str(lp)], capture_output=True, text=True)
+    linhas = [x for x in r.stdout.split() if x.count(":") == 2]
+    if r.returncode or not linhas:
+        raise StepError("sem contagens de saltos no log da execução (o jogo chegou a rodar jobs?) "
+                        + (r.stderr or "")[-1000:])
+    destino = work / "ciclos" / "ciclos.txt"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text("".join(x + "\n" for x in linhas), encoding="utf-8")
+    state["ciclos"] = {"especificacoes": len(linhas), "arquivo": str(destino)}
+    progress(f"{len(linhas)} especificações em {destino}: rode --passos projeto,compilar")
+
+
 def step_executor(args, work: Path, state: dict, progress):
     """Passo opcional (fora da lista padrão): gera na máquina do usuário as constantes do executor nativo das listas
     EDGE (<trabalho>/wws_exec/gow3_wws_const.h, dados do gerenciador do jogo: não vão ao repositório). Roda o exe com
@@ -977,6 +1019,8 @@ def main() -> int:
                     help="passo executor: segundos até começar a gravar as execuções do gerenciador")
     ap.add_argument("--executor-execucoes", type=int, default=400,
                     help="passo executor: execuções gravadas (~1 MB cada)")
+    ap.add_argument("--segundos-ciclos", type=int, default=300,
+                    help="duração da execução do passo ciclos (opcional; ver step_ciclos)")
     ap.add_argument("--segundos-sementes", type=int, default=300,
                     help="duração da execução do passo sementes (opcional; ver step_sementes)")
     ap.add_argument("--arquivos", type=int, default=96, help="arquivos .cpp da tradução (mais = menos memória por arquivo)")
@@ -1013,7 +1057,8 @@ def main() -> int:
     ap.add_argument("--fundir-linhas", type=int, default=500, help="tamanho máximo de uma função fundida")
     ap.add_argument("--spu-fundir-ciclo", default=None,
                     help="trechos de laços SPU anexados a uma função: <módulo>:<anfitriã>:<trecho>,<trecho>;... "
-                         "(ex. 912f:4948:4C00; @arquivo lê de um arquivo; ps3recomp tools/spu_fuse_cycle.py; desligado por padrão)")
+                         "(ex. 912f:4948:4C00; @arquivo lê de um arquivo; ps3recomp tools/spu_fuse_cycle.py; padrão: "
+                         "<trabalho>/ciclos/ciclos.txt quando existe, gerado pelo passo ciclos)")
     ap.add_argument("--spu-ganchos", default="",
                     help="pasta com ganchos.json: chamadas nativas inseridas em funções SPU traduzidas (só local; "
                          "padrão: <trabalho>/edge_nativo, quando existe)")
@@ -1090,7 +1135,7 @@ def main() -> int:
 
     funcs = {"elf": step_elf, "carregar": step_carregar, "traduzir": step_traduzir, "projeto": step_projeto,
              "compilar": step_compilar, "rodar": step_rodar, "sementes": step_sementes,
-             "executor": step_executor}
+             "executor": step_executor, "ciclos": step_ciclos}
     steps = [s.strip() for s in args.passos.split(",") if s.strip()]
     for s in steps:
         if s not in funcs:
