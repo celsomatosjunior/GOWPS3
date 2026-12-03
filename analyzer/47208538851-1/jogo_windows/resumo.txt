@@ -1,0 +1,18 @@
+21:38:29 == elf ==
+21:38:29 Cópia do EBOOT.ELF em D:\a\GOWPS3\GOWPS3\jogo\EBOOT.ELF
+21:38:29 EBOOT.ELF: D:\a\GOWPS3\GOWPS3\corpus\ps3_test.elf (846.656 bytes)
+21:38:29 == carregar ==
+21:38:29 19 funções, 0 importações do firmware, fim do código 0x100C3AEF
+21:38:29 == traduzir ==
+21:38:29 Traduzindo 19 funções em 8 arquivos (pode levar muitos minutos)...
+21:38:56 Tradução: 3482 funções. 9 arquivos. 1.928.564 linhas. 108 MB. 44939 instruções não traduzidas (TODO)
+21:38:56 == projeto ==
+21:39:17 Projeto configurado
+21:39:17 == compilar ==
+21:39:19 Compilando (a primeira vez leva de 20 a 60 minutos e usa bastante memória)...
+21:39:42 FALHOU em compilar: compilação falhou:
+FAILED: [code=1] ps3recomp_sdk/CMakeFiles/ps3recomp_runtime.dir/third_party/at3_standalone/at3_bridge.cpp.obj 
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\yvals_core.h(923,1): error: static assertion failed: error STL1000: Unexpected compiler version, expected Clang 22 or newer.
+FAILED: [code=1] ps3recomp_sdk/CMakeFiles/ps3recomp_runtime.dir/libs/video/rsx_shader_msl.cpp.obj 
+C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include\yvals_core.h(923,1): error: static assertion failed: error STL1000: Unexpected compiler version, expected Clang 22 or newer.
+21:39:42 PAROU (veja logs\ e estado.json)
