@@ -268,6 +268,15 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**03/12/2026: VMX rápido no PPU por padrão — ~24,8 -> ~27,7 q/s reais (INTEGRADO).**
+- Com MLAA e RenderJobs fora do caminho, o PPU principal virou o portão: ~95% ocupado, 20% girando à espera da
+  ModelServer e ~14% nos auxiliares de float do VMX (`vmx_vmaddfp` 10%). O `--ppu-avx2` (AVX2/FMA no código PPU,
+  `VMX_FAST_FP`, os mesmos bits do caminho por faixa: 4 milhões de casos conferidos), neutro em 01/12, agora rende.
+- A/B 8 pares cyp x cypx: **24,81 -> 27,73, +2,92 (t 22,8, 8/8), +11,8%**, 0 erros; 30 boots sem travar; 1200 s
+  (0 erros, 27,83 q/s); saves em cópias ok. O build liga por padrão (`--sem-ppu-avx2` desliga); o exe já exigia AVX2
+  pelas SPUs.
+- Dia 02-03/12: ~18,6 -> ~27,7 q/s reais (+49%).
+
 **02/12/2026 (noite): fusão de laços SPU passa a render — +0,6 q/s reais (padrão local).**
 - `--spu-fundir-ciclo @<especificações>` (opção de 01/12, exata na reprodução de jobs) era neutra enquanto o MLAA
   segurava o quadro. Sobre o padrão novo: A/B 16 pares rl58p x cyp: **23,62 -> 24,21, +0,60 (t 3,6, 13/16)**, 0 erros;

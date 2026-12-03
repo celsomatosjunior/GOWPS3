@@ -600,7 +600,7 @@ def spu_simd(args, cm: Path):
     # --ppu-pgo: o mesmo para o código PPU traduzido (RECOMP_SOURCES). No Ascension, PGO no PPU tirou ~10% do quadro;
     # aqui a SPU do EDGE dorme ~21% esperando o PPU entregar a próxima lista. "gerar" instrumenta, um .profdata
     # compila com o perfil (rodar com GOW3_PGO=<início>,<fim> e LLVM_PROFILE_FILE, como no --spu-pgo).
-    if args.ppu_avx2:
+    if not args.sem_ppu_avx2:   # padrão desde 03/12 (A/B 8 pares: +2,9 q/s reais, t 22,8)
         # AVX2 + FMA3 no código PPU traduzido: o ppu_vmx.h liga o VMX_FAST_FP (vaddfp/vsubfp/vmaddfp/vnmsubfp em
         # quatro faixas, os mesmos bits do por faixa: 4 milhões de casos conferidos). O exe já pede AVX2 pelas SPUs.
         cm.write_text(cm.read_text(encoding="utf-8") + "\n# GOW3: AVX2/FMA no código PPU traduzido\n"
@@ -1106,7 +1106,9 @@ def main() -> int:
     ap.add_argument("--ppu-reg-locais", default="",
                     help="arquivo com funções PPU (func_XXXXXXXX por linha) a traduzir com os registradores em variáveis locais")
     ap.add_argument("--ppu-avx2", action="store_true",
-                    help="código PPU traduzido com -mavx2 -mfma (liga o caminho rápido de float do VMX)")
+                    help="(padrão desde 03/12; mantido por compatibilidade) código PPU traduzido com -mavx2 -mfma")
+    ap.add_argument("--sem-ppu-avx2", action="store_true",
+                    help="código PPU traduzido sem -mavx2 -mfma (sem o caminho rápido de float do VMX)")
     ap.add_argument("--ppu-pgo", default="",
                     help="PGO do código PPU traduzido: 'gerar' instrumenta; um arquivo .profdata compila com o perfil")
     ap.add_argument("--spu-simd", choices=["avx2", "sse41"], default="avx2",
