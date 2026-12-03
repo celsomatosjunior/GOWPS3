@@ -273,7 +273,8 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
   segurava o quadro. Sobre o padrão novo: A/B 16 pares rl58p x cyp: **23,62 -> 24,21, +0,60 (t 3,6, 13/16)**, 0 erros;
   30 boots sem travar; 1200 s (0 erros, 24,43 q/s); saves em cópias ok.
 - As especificações saem de uma contagem de saltos no jogo (dados locais, fora do repositório). Pendente: um passo do
-  build que as gere na máquina do usuário (como `sementes`); até lá a instalação limpa fica sem a fusão.
+  build que as gere na máquina do usuário. **Feito: passo `ciclos` (fa99091)**; na cópia limpa gerou 492 especificações e
+  o build com elas empata com as locais (A/B 8 pares +0,16, t 1,2).
 
 **02/12/2026 (noite): RenderJobs e BatchJobList em 2 SPUs — ~22,6 -> ~23,9 q/s reais (INTEGRADO).**
 - Com o MLAA liberado, o rastro mostrou a RenderJobs (wid 7) sozinha numa SPU de 0 a ~22 ms e a EDGE presa à junção
