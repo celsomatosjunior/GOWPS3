@@ -18,17 +18,18 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 [HISTORICO.md](HISTORICO.md). A origem e a licença de cada componente de terceiros estão em
 [../docs/ORIGEM_COMPONENTES.md](../docs/ORIGEM_COMPONENTES.md).
 
-## Estado atual (26/11/2026)
+## Estado atual (03/12/2026)
 
 - **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s em
   combate rodam sem travar. Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
   continuar depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
-- **Velocidade:** ~19,7 quadros reais/s na luta de referência (~13 em 17/11). O RPCS3 fez ~22 na mesma cena
-  (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
-  - Ganhos desde 18/11: caminho direto do GOW3 no job EDGE, listas EDGE em até 3 SPUs (+4,2 q/s), registradores
-    do PPU em variáveis locais nas 58 funções mais usadas (+0,5 q/s) e otimizações do tradutor SPU conferidas.
-  - O gargalo agora é a espera: o PPU principal passa ~43% do tempo ocupado aguardando as SPUs. As listas
-    `ModelServerPrep` (wid 4) e `BrBDblBufWrkld` (wid 6) dependem do job anterior e não ganham com mais SPUs.
+- **Velocidade:** ~28,9 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
+  mesma cena (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
+  - Ganhos de 02–03/12: DMAs das tarefas do MLAA de volta (`SPU_DMA_PROT_OK`, +3,7 q/s), RenderJobs e
+    BatchJobList em até 2 SPUs (+1,3), fusão de laços SPU (+0,6), AVX2/FMA no PPU (+2,9), sementes dos desvios
+    que falhavam (+0,7) e entrada enxuta do desvio indireto SPU (`SPU_IB_LEAN`, +0,6).
+  - O gargalo agora é a cadeia serial da `ModelServerPrep` (wid 4), que segura o fim da EDGE; o PPU espera por
+    ela. Dividi-la entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
 - **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
 - **Ligado por padrão:**
 
@@ -37,7 +38,10 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
   | RSX do RPCS3 (ponte `gpu/`) | `PS3_RSX=live` volta ao live draw D3D12 |
   | Executor Wws próprio nas listas EDGE | `GOW3_WWS_EXEC=0` |
   | GETs do módulo EDGE sem o caminho do canal | `GOW3_WWS_ATALHO=0` |
-  | Listas EDGE em até 3 SPUs (`SPURS_MAXCONT_WID=8:3,9:3,10:3`, passado pelo `gow3_build.py rodar`) | valor vazio |
+  | Listas EDGE em até 3 SPUs, RenderJobs e BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:2,5:2`, passado pelo `gow3_build.py rodar`) | valor vazio |
+  | DMA de SPU em página protegida pelo RSX, mas existente (MLAA) | `SPU_DMA_PROT_OK=0` |
+  | Entrada enxuta do desvio indireto nos jobs SPU | `SPU_IB_LEAN=0` |
+  | AVX2/FMA no código PPU (bit a bit igual) | `--sem-ppu-avx2` |
   | Relatórios e labels do RSX dentro do lock de linha (corrige a travada do label 0x51) | `PS3_RSX_STORE_LOCK=0` |
   | PUT de SPU na FIFO com o salto-para-si da linha por último (corrige o desync da FIFO) | `SPU_PUT_HOLE_ORDER=0` |
   | Diagnóstico automático de FIFO, flag do RsxSync e travamento | `GOW3_DIAG=0` |

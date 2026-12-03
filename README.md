@@ -82,7 +82,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 
 ## Onde estamos
 
-**Resumo atualizado em 01/12/2026**, com os testes de desenvolvimento registrados até esta data.
+**Resumo atualizado em 03/12/2026**, com os testes de desenvolvimento registrados até esta data.
 
 | Área | Estado atual |
 |---|---|
@@ -93,7 +93,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 | Gameplay | ◐ Combate na fase inicial, contra Poseidon |
 | Controles | ✔ Entrada de controle funcionando nos testes |
 | Saves | ✔ Carregar, salvar manualmente, continuar depois de morrer e reabrir um save conferidos |
-| Desempenho | ◐ Cerca de **19 quadros reais por segundo** na cena de referência |
+| Desempenho | ◐ Cerca de **29 quadros reais por segundo** na cena de referência (~19 em 01/12) |
 | Estabilidade | ◐ Baterias de inicialização e execuções de 20 minutos sem travar; casos raros em observação |
 | Campanha completa | ○ Ainda não validada de ponta a ponta |
 | Instalação para terceiros | ○ Ainda depende de tornar reproduzíveis etapas e dados gerados localmente |
@@ -113,13 +113,18 @@ Quadros reais por segundo na mesma luta da fase inicial:
 | 23/11/2026 | ~15,7 | mais uma etapa da geometria no caminho direto |
 | 25/11/2026 | ~19,2 | listas EDGE em até três SPUs |
 | 26/11/2026 | ~19,7 | registradores do PPU em variáveis locais nas funções mais usadas |
+| 02/12/2026 | ~22,3 | as cópias de memória do antisserrilhado (MLAA) voltaram a ser feitas |
+| 02/12/2026 | ~24,2 | RenderJobs e BatchJobList em até dois SPUs; fusão de laços SPU ligada |
+| 03/12/2026 | ~27,7 | instruções vetoriais AVX2/FMA no código traduzido do PPU |
+| 03/12/2026 | ~28,3 | sementes dos desvios indiretos SPU que falhavam |
+| 03/12/2026 | ~28,9 | entrada enxuta do desvio indireto nos jobs SPU |
 
 ### Sobre os números de FPS
 
 Em 11/11 descobrimos que o contador antigo do renderizador *live draw* contava cada quadro duas vezes.
 Por isso, alguns registros históricos mostram ~19-20 FPS quando o valor real era próximo de 10.
 
-As medições atuais usam contadores de quadros reais. Os ~19 FPS de hoje não devem ser confundidos com
+As medições atuais usam contadores de quadros reais. Os ~29 FPS de hoje não devem ser confundidos com
 aqueles números antigos.
 
 A medição anterior do RPCS3 na cena de referência deu ~22 FPS. Essa comparação precisa ser repetida
@@ -134,13 +139,33 @@ Parte do desempenho alcançado no computador de desenvolvimento depende de arqui
 a partir da cópia do jogo: as sementes dos módulos de job, as constantes do executor Wws e os ganchos
 nativos do EDGE. Esses arquivos não são distribuídos.
 
-**Compilar um clone do repositório ainda não reproduz automaticamente a configuração e o desempenho
-do ambiente de desenvolvimento.** Sem esses dados, a instalação limpa roda, mas a ~1 quadro por
-segundo. Gerá-los no computador do usuário é uma das próximas tarefas.
+Sem esses dados, a instalação limpa roda, mas a ~1 quadro por segundo. Desde 02/12, passos opcionais
+do build (`sementes`, `executor` e `ciclos`) geram a maior parte deles no computador do usuário: no
+teste, a instalação limpa foi de ~1,9 para ~19 quadros reais por segundo, e os ganhos seguintes
+(sementes dos desvios que falhavam, fusão de laços) também se reproduzem por esses passos. **Ainda
+falta gerar os ganchos nativos do EDGE**, e o conjunto ainda não foi conferido de ponta a ponta numa
+máquina de terceiros.
 
 ---
 
 ## Avanços recentes
+
+### Antisserrilhado (MLAA) e o quadro (02–03/12)
+
+O quadro do jogo só avança quando as cinco tarefas do MLAA, o antisserrilhado feito nos SPUs, liberam
+um sinal para a geometria e para o RSX. Descobrimos que **todas as cópias de memória dessas tarefas
+eram descartadas**: o runtime tratava como inexistentes as páginas que o RSX protege, e cada cópia
+pagava uma chamada cara ao Windows sem transferir nada. Corrigido, o jogo foi de ~18,6 para
+**~22,3 FPS reais** e o MLAA passou a ser aplicado de verdade na imagem.
+
+Na sequência entraram, cada um medido em pares alternados e validado com 30 inicializações, uma
+execução de 20 minutos e os saves: RenderJobs e BatchJobList em até dois SPUs (+1,3), a fusão de laços
+SPU (+0,6), instruções AVX2/FMA no PPU, bit a bit iguais às originais (+2,9), sementes dos desvios
+que falhavam (+0,7) e uma entrada enxuta para os desvios indiretos dos jobs SPU (+0,6). Total:
+**~18,6 → ~28,9 FPS reais em dois dias**.
+
+A tentativa de dividir a `ModelServerPrep` entre dois SPUs chegou a 32 FPS, mas deixou a imagem
+errada, porque cada job dessa lista depende do anterior. Foi descartada.
 
 ### Execução paralela dos jobs EDGE
 
@@ -170,10 +195,9 @@ contra o job original em 63.819 de 63.819 casos: -7,2% no tempo de cada job.
 
 Uma ferramenta experimental passou a reunir, dentro de uma mesma função, laços que antes atravessavam
 várias funções traduzidas. Nas capturas comparadas não houve diferença nos resultados, e alguns jobs
-ficaram bem mais rápidos. No jogo, porém, o ganho de FPS não se confirmou.
-
-**A opção continua desligada.** Melhorar uma parte do processamento não garante acelerar o quadro
-inteiro.
+ficaram bem mais rápidos. Em 01/12 o ganho no jogo não se confirmou; depois da correção do MLAA, em
+02/12, passou a render **+0,6 FPS reais** e foi ligada. O passo `ciclos` do build gera as
+especificações da fusão no computador do usuário.
 
 ### Saves
 
@@ -195,26 +219,28 @@ monitorados, porque uma sequência sem falhas não prova que todos os casos fora
 
 ## Em que estamos trabalhando agora
 
-O foco atual é entender e reduzir as **esperas que formam o caminho crítico de cada quadro**.
+O foco continua nas **esperas que formam o caminho crítico de cada quadro** (~35 ms hoje).
 
-Os rastros mais recentes mostram esta sequência:
+Os rastros de 03/12 mostram esta sequência:
 
-1. O PPU espera a conclusão do trabalho da `BatchJobList`.
-2. O jogo processa a lógica e produz novos jobs.
-3. Os SPUs calculam a geometria EDGE.
-4. Os lotes do `ModelServer` são enviados e concluídos.
-5. O quadro é apresentado.
+1. As `RenderJobs` rodam nos primeiros ~10 ms, em dois SPUs.
+2. A geometria EDGE ocupa três SPUs até o fim do quadro.
+3. O fim da EDGE fica preso à cadeia serial da `ModelServerPrep` (~230 jobs, cada um dependente do
+   anterior), e o PPU fica esperando por ela.
 
-A investigação procura separar o trabalho útil, a espera necessária e os atrasos introduzidos pelo
-runtime. Mudanças no paralelismo só entram quando as dependências entre os jobs estão entendidas.
-Já se sabe, por exemplo, que as listas `ModelServerPrep` e `BrBDblBufWrkld` dependem do job anterior
-e não podem ser divididas entre mais SPUs.
+Como essa cadeia não pode ser dividida, os próximos ganhos dependem de **deixar mais rápido o código
+SPU traduzido** desses módulos e do módulo EDGE: menos registradores salvos e restaurados na saída das
+funções, menos checagens e um despacho de desvios mais barato. Cada mudança é medida antes e depois
+com a reprodução de jobs capturados e confirmada no jogo.
+
+Também está em observação uma travada rara na inicialização (cerca de uma em centenas), da mesma
+família já registrada em 17/11, sem relação demonstrada com as mudanças recentes.
 
 Também estão na fila:
 
 - corrigir e ampliar a validação automática no Windows;
 - manter a documentação atualizada junto com o código;
-- gerar no computador do usuário os dados necessários a uma instalação reproduzível;
+- gerar no computador do usuário os ganchos nativos do EDGE, último dado local que falta;
 - validar a progressão por outras áreas e situações do jogo;
 - ampliar os testes de controles, saves, imagem e estabilidade;
 - preparar uma instalação e execução adequadas para outras pessoas.
