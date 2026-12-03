@@ -133,6 +133,16 @@ e não percebe uma ponte velha.
    Teste de 02/12 (sementes do passo anterior, cabeçalho gerado do zero, sem os ganchos da EDGE): 18,97 q/s reais,
    executor com 0 divergências.
 
+   **Ciclos (opcional, ~+0,6 q/s reais):** o passo `ciclos` (precisa de `--ppu-reg-locais`/`--spu-jobs`, como o
+   build normal) instrumenta os saltos entre as funções dos módulos de job, compila, roda o jogo e grava
+   `<trabalho>\ciclos\ciclos.txt` (dados do jogo: não vão ao repositório). O `projeto` seguinte usa esse arquivo
+   sozinho (fusão de laços SPU, `--spu-fundir-ciclo`) e regrava as fontes sem a instrumentação. Jogue durante a
+   execução (combate): as contagens vêm do que rodar.
+   ```powershell
+   python native\game\gow3_build.py <mesmas opções> --passos ciclos --segundos-ciclos 300
+   python native\game\gow3_build.py <mesmas opções> --passos projeto,compilar
+   ```
+
 ### libsre (LLE seletivo da LFQueue)
 
 O ps3recomp não tem `_cellSpursLFQueuePushBody`, e o consumidor da fila é o código SPU do jogo. Por isso a libsre
