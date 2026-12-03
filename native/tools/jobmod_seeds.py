@@ -30,6 +30,9 @@ def main():
     ap.add_argument("--trabalho", required=True, help="pasta de trabalho (tem EBOOT.ELF e spu_jobs/)")
     ap.add_argument("--manifesto", help="jobmods_manifest.json com todos os módulos (padrão: <trabalho>/spu_jobs)")
     ap.add_argument("pcs", nargs="+", help="arquivos do SPU_INTERP_PCLOG")
+    ap.add_argument("--falhas", action="append", default=[],
+                    help="arquivo do SPU_MISS_PCLOG (alvos de desvio indireto sem função traduzida); só entram pcs "
+                         "dentro da imagem do módulo (código que o job copia para outro lugar da LS fica de fora)")
     args = ap.parse_args()
     work = Path(args.trabalho)
     elf = (work / "EBOOT.ELF").read_bytes()
@@ -41,9 +44,12 @@ def main():
                 return va + o - off
 
     manifesto = Path(args.manifesto or work / "spu_jobs" / "jobmods_manifest.json")
-    mods = {x["ea"]: x["name"] for x in json.loads(manifesto.read_text())}
+    mani = json.loads(manifesto.read_text())
+    mods = {x["ea"]: x["name"] for x in mani}
+    faixa = {x["name"]: (x["base"], x["base"] + x["size"]) for x in mani}
     sementes, cache = {}, {}
-    for arq in args.pcs:
+    for arq in args.pcs + args.falhas:
+        so_imagem = arq in args.falhas
         for linha in open(arq):
             f = linha.split()
             if len(f) < 4 or not f[3].startswith("hdr="):
@@ -55,6 +61,8 @@ def main():
             if h not in cache:
                 at = elf.find(bytes.fromhex(h))
                 cache[h] = mods.get(va_de(at)) if at != -1 else None
+            if cache[h] and so_imagem and not (faixa[cache[h]][0] <= pc < faixa[cache[h]][1]):
+                continue
             if cache[h]:
                 sementes.setdefault("_".join(cache[h].split("_")[:2]), set()).add(pc)
     pasta = work / "seeds"

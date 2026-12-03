@@ -2915,7 +2915,7 @@ index 35052c67..b059c9ef 100644
  #define VMX_FUN(name, expr, flush_in, nanmode) \
  VMX_INL void name(VMX_D, VMX_B, uint32_t vscr) { const uint8_t* b = (const uint8_t*)b_; uint8_t r[16]; \
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 5fc50208..e93dfad9 100644
+index 5fc50208..0ea6b8b4 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -14,6 +14,7 @@
@@ -3858,7 +3858,46 @@ index 5fc50208..e93dfad9 100644
                      ctx->resident_code[slot].lsa = lsa;
                      ctx->resident_code[slot].size = o->span;
                      ctx->resident_code[slot].source_ea = ea;
-@@ -2575,6 +3265,45 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2388,6 +3078,38 @@ void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by
+  * the small instruction set such stubs use, and exit back into lifted code at
+  * the first branch (trampoline re-dispatch). Returns 1 if it executed to a
+  * branch, 0 on an unknown opcode (caller falls through to BRANCH-TO-0). */
++/* SPU_MISS_PCLOG=<file>: append every distinct (image, pc) an indirect branch could not resolve to a lifted
++ * function (the microstep then runs it), in the SPU_INTERP_PCLOG line format ("image 0xPC res=... hdr=<16 bytes at
++ * LS 0x4000>"), so a job module's computed-branch targets can be fed back to its lift as entry seeds (God of War III:
++ * ~580 thousand such misses a second, none of which reach the interpreter's log). */
++static void spu_miss_pclog(spu_context* ctx)
++{
++    static int s_on = -1; static FILE* s_f; static uint64_t s_seen[8192];
++    if (__builtin_expect(s_on < 0, 0)) { const char* e = getenv("SPU_MISS_PCLOG");
++                                          s_f = (e && *e) ? fopen(e, "a") : NULL; s_on = s_f != NULL; }
++    if (!s_on) return;
++    const uint32_t pc = ctx->pc & SPU_LS_MASK;
++    const uint64_t key = ((uint64_t)(uint32_t)ctx->image_id << 32) | pc;
++    uint32_t h = (uint32_t)(key * 0x9E3779B97F4A7C15ull >> 51);
++    for (unsigned k = 0; k < 8192; k++, h = (h + 1) & 8191u) {
++        const uint64_t cur = __atomic_load_n(&s_seen[h], __ATOMIC_RELAXED);
++        if (cur == key + 1) return;
++        if (!cur) {
++            uint64_t z = 0;
++            if (__atomic_compare_exchange_n(&s_seen[h], &z, key + 1, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
++                const uint8_t* hd = ctx->ls + 0x4000;
++                char line[160]; int n = snprintf(line, sizeof line, "%d 0x%05X res=%d/%d,%d/%d hdr=", ctx->image_id, pc,
++                                                 ctx->resident_code[0].image_id, ctx->resident_code[0].verify_state,
++                                                 ctx->resident_code[1].image_id, ctx->resident_code[1].verify_state);
++                for (int b = 0; b < 16 && n < (int)sizeof line - 3; b++) n += snprintf(line + n, sizeof line - n, "%02X", hd[b]);
++                line[n++] = '\n'; line[n] = 0;
++                fputs(line, s_f); fflush(s_f);
++                return;
++            }
++        }
++    }
++}
++
+ static int spu_smc_microstep(spu_context* ctx)
+ {
+     uint32_t pc = ctx->pc & SPU_LS_MASK & ~3u;
+@@ -2575,6 +3297,45 @@ static int spu_smc_microstep(spu_context* ctx)
                fprintf(stderr, "[spu-smc] microstep img=%d pc=0x%05X word 0x%08X not in the"
                        " microstep set -- handing to the interpreter (steps=%d)\n",
                        ctx->image_id, pc, w, steps); }
@@ -3904,7 +3943,7 @@ index 5fc50208..e93dfad9 100644
          ctx->pc = pc;
          /* Stop at the drain's return point too: it sits mid-function, so it is
           * no lifted entry, and a job's return would otherwise run on through
-@@ -2600,8 +3329,124 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2600,8 +3361,124 @@ static int spu_smc_microstep(spu_context* ctx)
      return 0;
  }
  
@@ -4029,7 +4068,7 @@ index 5fc50208..e93dfad9 100644
      /* Real SPU bi/bisl mask the target to the 256 KB local store; the high bits
       * of a computed pointer (e.g. a packed handle like 0x7a028803) are ignored.
       * Without this, any indirect branch through such a value fails the lookup
-@@ -2658,6 +3503,37 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2658,6 +3535,37 @@ void spu_indirect_branch(spu_context* ctx)
              return;
          }
      }
@@ -4067,7 +4106,7 @@ index 5fc50208..e93dfad9 100644
      /* Synthetic HLE tasks have no resident taskset policy at 0xA70. Real
       * tasksets use the SAME syscall address, so the API table alone is not
       * evidence that this is an HLE context. LLE tasks must enter Sony's policy
-@@ -2722,6 +3598,32 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2722,6 +3630,32 @@ void spu_indirect_branch(spu_context* ctx)
              for (int i = 0; i < 64; i++) if (pages[i]) p += snprintf(line+p, sizeof(line)-p, " 0x%X", i<<12);
              fprintf(stderr, "%s\n", line); }
        } }
@@ -4100,7 +4139,7 @@ index 5fc50208..e93dfad9 100644
      { static int s_t = -1; if (s_t < 0) s_t = getenv("SPU_POLLTRACE") ? 1 : 0;
        if (s_t) { static uint64_t s_n = 0; static uint32_t s_last = 0; static uint64_t s_run = 0;
          if (ctx->pc == s_last) s_run++; else { s_last = ctx->pc; s_run = 1; }
-@@ -3049,6 +3951,7 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -3049,6 +3983,7 @@ void spu_indirect_branch(spu_context* ctx)
                        fprintf(stderr, "[jobexec] dumped LS at job entry -> %s\n", dp); }
                    s_dumped = 1; } } }
      }
@@ -4108,7 +4147,15 @@ index 5fc50208..e93dfad9 100644
      if (fn) {
          spu_check_stack_reset(ctx, fn);
          /* MUSTTAIL: a guest loop that iterates through an indirect branch (the
-@@ -3316,4 +4219,102 @@ void spu_trace_rt(spu_context* ctx, uint32_t rt)
+@@ -3144,6 +4079,7 @@ void spu_indirect_branch(spu_context* ctx)
+      * WWS jobmanager writes a save/restore stub above its static
+      * image and calls it). Interpret the live LS bytes; on success the next
+      * branch re-enters lifted code via the trampoline. */
++    spu_miss_pclog(ctx);
+     if (spu_smc_microstep(ctx))
+         return;
+     /* Cap the unresolved-branch log PER IMAGE: a global cap let one noisy
+@@ -3316,4 +4252,102 @@ void spu_trace_rt(spu_context* ctx, uint32_t rt)
  
  #ifdef __cplusplus
  }

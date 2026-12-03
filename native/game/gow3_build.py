@@ -887,7 +887,11 @@ def step_sementes(args, work: Path, state: dict, progress):
     antigos = sorted((work / "seeds").glob("seeds_*.txt")) if (work / "seeds").is_dir() else []
     if pcs.is_file():
         pcs.unlink()
+    falhas = log_path(work, "sementes_falhas")   # alvos de desvio indireto sem função traduzida (SPU_MISS_PCLOG)
+    if falhas.is_file():
+        falhas.unlink()
     os.environ["SPU_INTERP_PCLOG"] = str(pcs)
+    os.environ["SPU_MISS_PCLOG"] = str(falhas)
     segundos = args.segundos
     args.segundos = args.segundos_sementes
     try:
@@ -895,9 +899,10 @@ def step_sementes(args, work: Path, state: dict, progress):
     finally:
         args.segundos = segundos
         os.environ.pop("SPU_INTERP_PCLOG", None)
+        os.environ.pop("SPU_MISS_PCLOG", None)
     if not pcs.is_file() or pcs.stat().st_size == 0:
         raise StepError(f"a execução não gravou pcs em {pcs} (o jogo chegou a rodar jobs?)")
-    entradas = [str(pcs)]
+    entradas = [str(pcs)] + (["--falhas", str(falhas)] if falhas.is_file() and falhas.stat().st_size else [])
     antigas = {a.name: set(a.read_text().split()) for a in antigos}   # as sementes de execuções anteriores
     tools = Path(args.ps3recomp).resolve() / "tools"
     seeds_py = Path(__file__).resolve().parent.parent / "tools" / "jobmod_seeds.py"
