@@ -268,6 +268,13 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**02/12/2026 (noite): fusão de laços SPU passa a render — +0,6 q/s reais (padrão local).**
+- `--spu-fundir-ciclo @<especificações>` (opção de 01/12, exata na reprodução de jobs) era neutra enquanto o MLAA
+  segurava o quadro. Sobre o padrão novo: A/B 16 pares rl58p x cyp: **23,62 -> 24,21, +0,60 (t 3,6, 13/16)**, 0 erros;
+  30 boots sem travar; 1200 s (0 erros, 24,43 q/s); saves em cópias ok.
+- As especificações saem de uma contagem de saltos no jogo (dados locais, fora do repositório). Pendente: um passo do
+  build que as gere na máquina do usuário (como `sementes`); até lá a instalação limpa fica sem a fusão.
+
 **02/12/2026 (noite): RenderJobs e BatchJobList em 2 SPUs — ~22,6 -> ~23,9 q/s reais (INTEGRADO).**
 - Com o MLAA liberado, o rastro mostrou a RenderJobs (wid 7) sozinha numa SPU de 0 a ~22 ms e a EDGE presa à junção
   dela (0x649EEC); SPUs 1, 2 e 4 ociosas no meio. Com 7:2 e 5:2 a RenderJobs termina em ~12 ms e o quadro cai de
