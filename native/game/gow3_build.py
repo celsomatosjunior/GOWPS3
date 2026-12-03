@@ -838,6 +838,9 @@ def step_rodar(args, work: Path, state: dict, progress):
     # (quadro em 0x70A80000..) tinham todos os DMAs descartados, cada um pagando um VirtualQuery; com isto o
     # MLAA termina antes e libera a EDGE/RSX (A/B 8 pares 02/12: +3,68 q/s reais). SPU_DMA_PROT_OK=0 desliga.
     env.setdefault("SPU_DMA_PROT_OK", "1")
+    # Desvio indireto dos jobs para o próprio slot residente por uma entrada sem o prólogo pesado do resolvedor
+    # completo (cadeia serial da ModelServerPrep; A/B 03/12, 8 pares limpos: +0,57 q/s reais). SPU_IB_LEAN=0 desliga.
+    env.setdefault("SPU_IB_LEAN", "1")
     if env.get("SPU_RZ") == "0" and getattr(args, "spu_rz", False):
         print("aviso: SPU_RZ=0 com um build --spu-rz (sem limites dos resultados): estouros viram Inf/NaN; "
               "use um build --no-spu-rz para medir sem RZ", file=sys.stderr)

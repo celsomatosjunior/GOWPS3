@@ -268,6 +268,17 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**03/12/2026 (tarde): entrada enxuta do desvio indireto SPU — +0,57 q/s reais (INTEGRADO, `SPU_IB_LEAN=1`).**
+- Perfil da ModelServerPrep (wid 4, a cadeia serial que segura o fim da EDGE): ~10% no despacho indireto
+  (`spu_indirect_branch` 6,2% + `spu_lifted_lookup` 3,6%). A desmontagem mostrou o resolvedor completo abrindo quadro
+  de 0x388 bytes, salvando xmm6–10 e gravando o cookie de pilha antes do primeiro teste — por isso o atalho interno
+  `SPU_IB_ENTRY_FAST` dava neutro: o prólogo era pago de qualquer jeito.
+- ps3recomp b01112dd: `spu_indirect_branch` virou uma entrada de 3 registros que faz as mesmas checagens e a mesma
+  resolução do slot residente e salta (musttail) para o resolvedor completo nos outros casos.
+- A/B 14 pares (mesmo exe, 0 x 1): nos 8 pares sem carga externa na máquina, **8/8 a favor, +0,57 q/s reais** (sem
+  um ponto fora da curva); 0 divergências. 30 boots, 1200 s (28,65 q/s, 0 erros) e saves (autosave, manual, gravar e
+  recarregar o novo) ok. Ligado por padrão no `rodar` (`SPU_IB_LEAN=0` desliga). Padrão local ~28,8 q/s reais.
+
 **03/12/2026 (manhã): sementes das falhas de despacho — +0,7 q/s reais; captura automática no passo sementes.**
 - Retradução dos módulos de job com as 27 sementes do diagnóstico manual de 26/11 (alvos de desvio indireto sem
   função traduzida, resolvidos pelo microstep), neutra em novembro: A/B 8 pares cypx x cxsj **27,65 -> 28,33, +0,68

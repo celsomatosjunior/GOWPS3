@@ -2915,7 +2915,7 @@ index 35052c67..b059c9ef 100644
  #define VMX_FUN(name, expr, flush_in, nanmode) \
  VMX_INL void name(VMX_D, VMX_B, uint32_t vscr) { const uint8_t* b = (const uint8_t*)b_; uint8_t r[16]; \
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 5fc50208..0ea6b8b4 100644
+index 5fc50208..b01e1219 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -14,6 +14,7 @@
@@ -3220,7 +3220,7 @@ index 5fc50208..0ea6b8b4 100644
  spu_lifted_fn spu_lifted_lookup(const spu_context* ctx, uint32_t lsa)
  {
      const int mode = spu_dcache_mode();
-@@ -1806,30 +1950,31 @@ spu_lifted_fn spu_lifted_lookup(const spu_context* ctx, uint32_t lsa)
+@@ -1806,36 +1950,36 @@ spu_lifted_fn spu_lifted_lookup(const spu_context* ctx, uint32_t lsa)
      if (e->fn && e->id == id && e->lsa == lsa && e->rgen == rgen &&
          e->residency == c->dcache_residency && e->image == c->image_id &&
          e->ovl == c->resident_ovl && e->task == c->resident_task) {
@@ -3257,7 +3257,13 @@ index 5fc50208..0ea6b8b4 100644
          e->residency = c->dcache_residency; e->image = c->image_id;
          e->ovl = c->resident_ovl; e->task = c->resident_task;
      }
-@@ -1942,15 +2087,56 @@ int spu_overlay_register_verified_region(uint32_t content_ea, uint32_t load_lsa,
+     return fn;
+ }
+-
+ /* ---- Swappable code overlays (see spu_context.resident_ovl) --------------
+  * A title registers each runtime-streamed overlay's SOURCE content EA with
+  * the image id its lifted functions were registered under. The MFC GET path
+@@ -1942,15 +2086,56 @@ int spu_overlay_register_verified_region(uint32_t content_ea, uint32_t load_lsa,
      return 1;
  }
  
@@ -3314,7 +3320,7 @@ index 5fc50208..0ea6b8b4 100644
      }
      return *state == SPU_OVERLAY_VERIFIED;
  }
-@@ -2112,8 +2298,208 @@ static void spu_ovl_dump(spu_context* ctx, uint32_t ea, uint32_t lsa, const uint
+@@ -2112,8 +2297,208 @@ static void spu_ovl_dump(spu_context* ctx, uint32_t ea, uint32_t lsa, const uint
   * halfwords). Log any SPU write that moves either halfword by anything other
   * than 0 or +1 -- a stale whole-line store rolling the lock back. `src` is the
   * new bytes for [ea, ea+size). */
@@ -3523,7 +3529,7 @@ index 5fc50208..0ea6b8b4 100644
      static int64_t s_g = -2;
      if (s_g == -2) { const char* e = getenv("SPU_LOCKGUARD"); s_g = e ? (int64_t)strtoul(e, 0, 16) : -1; }
      if (s_g < 0 || !vm_base) return;
-@@ -2129,21 +2515,319 @@ void spu_lockguard_check(spu_context* ctx, uint32_t ea, const uint8_t* src, uint
+@@ -2129,21 +2514,319 @@ void spu_lockguard_check(spu_context* ctx, uint32_t ea, const uint8_t* src, uint
                  ea, size, os, on, ns, nn); }
  }
  
@@ -3845,7 +3851,7 @@ index 5fc50208..0ea6b8b4 100644
              }
          }
      }
-@@ -2161,6 +2845,12 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
+@@ -2161,6 +2844,12 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
                  for (unsigned slot = 0; slot < 4; ++slot) {
                      if (ctx->resident_code[slot].image_id && ctx->resident_code[slot].lsa != lsa)
                          continue;
@@ -3858,7 +3864,7 @@ index 5fc50208..0ea6b8b4 100644
                      ctx->resident_code[slot].lsa = lsa;
                      ctx->resident_code[slot].size = o->span;
                      ctx->resident_code[slot].source_ea = ea;
-@@ -2388,6 +3078,38 @@ void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by
+@@ -2388,6 +3077,38 @@ void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by
   * the small instruction set such stubs use, and exit back into lifted code at
   * the first branch (trampoline re-dispatch). Returns 1 if it executed to a
   * branch, 0 on an unknown opcode (caller falls through to BRANCH-TO-0). */
@@ -3897,7 +3903,7 @@ index 5fc50208..0ea6b8b4 100644
  static int spu_smc_microstep(spu_context* ctx)
  {
      uint32_t pc = ctx->pc & SPU_LS_MASK & ~3u;
-@@ -2575,6 +3297,45 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2575,6 +3296,45 @@ static int spu_smc_microstep(spu_context* ctx)
                fprintf(stderr, "[spu-smc] microstep img=%d pc=0x%05X word 0x%08X not in the"
                        " microstep set -- handing to the interpreter (steps=%d)\n",
                        ctx->image_id, pc, w, steps); }
@@ -3943,7 +3949,7 @@ index 5fc50208..0ea6b8b4 100644
          ctx->pc = pc;
          /* Stop at the drain's return point too: it sits mid-function, so it is
           * no lifted entry, and a job's return would otherwise run on through
-@@ -2600,8 +3361,124 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2600,8 +3360,174 @@ static int spu_smc_microstep(spu_context* ctx)
      return 0;
  }
  
@@ -4021,8 +4027,58 @@ index 5fc50208..0ea6b8b4 100644
 +    fprintf(stderr, "%s\n", line);
 +}
 +
++#if defined(__clang__) || defined(__GNUC__)
++static __attribute__((noinline)) void spu_indirect_branch_full(spu_context* ctx);
++#else
++static __declspec(noinline) void spu_indirect_branch_full(spu_context* ctx);
++#endif
++/* SPU_IB_LEAN=1: the resident-job dispatch (a job module's own bisl/bi into its resident slot, ~10% of the
++ * time of God of War III's serial ModelServerPrep chain) in a frame-less entry. The full resolver below needs
++ * a 0x388-byte frame, five saved xmm registers and a stack cookie before its first test, so its own fast
++ * block (SPU_IB_ENTRY_FAST) still paid that prologue on every call. This entry makes exactly that block's
++ * checks -- no diagnostics armed (IB_HIST2, stop pc, WWS trace, job capture), policy run, no resident task, no
++ * saved interrupt registers, not a kernel/taskset service address -- and resolves the same resident slot the
++ * same way; anything else goes to the full resolver unchanged. Off until confirmed in game. */
++static int s_ib_lean = -1;
  void spu_indirect_branch(spu_context* ctx)
  {
++    if (__builtin_expect(s_ib_lean < 0, 0)) {
++        const char* e = getenv("SPU_IB_LEAN"); const char* h = getenv("SPU_IB_HIST2");
++        s_ib_lean = (e && e[0] == '1') && !(h && atoi(h) > 0) && spu_ib_resident_fast();
++    }
++    if (__builtin_expect(s_ib_lean && ctx->policy_mode && !ctx->resident_task && !ctx->irq_saved &&
++                         g_spu_stop_pc == 0 && g_spu_jobcap_live <= 0, 1)) {
++        extern SPU_THREAD_LOCAL int g_wwstrace_on;
++        const uint32_t pc = ctx->pc & SPU_LS_MASK;
++        if (!g_wwstrace_on && pc != SPURS_PM_EXIT_TO_KERNEL_LS && pc != SPURS_PM_SELECT_WORKLOAD_LS &&
++            pc != SPURS_TASKSET_PM_SYSCALL_LS && ctx->image_id != SPU_RESOLVER_ONLY_IMAGE_ID) {
++            for (unsigned s = 0; s < 4; ++s)
++                if (ctx->resident_code[s].image_id &&
++                    pc - ctx->resident_code[s].lsa < ctx->resident_code[s].size) {
++                    spu_fn fn = spu_lifted_lookup(ctx, pc);
++                    if (fn) {
++                        ctx->pc = pc;
++                        spu_check_stack_reset(ctx, fn);
++#if defined(__clang__)
++                        __attribute__((musttail)) return fn(ctx);
++#else
++                        fn(ctx);
++                        return;
++#endif
++                    }
++                    break;
++                }
++        }
++    }
++#if defined(__clang__)
++    __attribute__((musttail)) return spu_indirect_branch_full(ctx);
++#else
++    spu_indirect_branch_full(ctx);
++#endif
++}
++
++static void spu_indirect_branch_full(spu_context* ctx)
++{
 +    { static int s_ih = -1;
 +      if (__builtin_expect(s_ih < 0, 0)) { const char* e = getenv("SPU_IB_HIST2"); s_ih = e ? atoi(e) : 0; }
 +      if (__builtin_expect(s_ih > 0, 0)) spu_ib_hist2(ctx, s_ih); }
@@ -4068,7 +4124,7 @@ index 5fc50208..0ea6b8b4 100644
      /* Real SPU bi/bisl mask the target to the 256 KB local store; the high bits
       * of a computed pointer (e.g. a packed handle like 0x7a028803) are ignored.
       * Without this, any indirect branch through such a value fails the lookup
-@@ -2658,6 +3535,37 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2658,6 +3584,37 @@ void spu_indirect_branch(spu_context* ctx)
              return;
          }
      }
@@ -4106,7 +4162,7 @@ index 5fc50208..0ea6b8b4 100644
      /* Synthetic HLE tasks have no resident taskset policy at 0xA70. Real
       * tasksets use the SAME syscall address, so the API table alone is not
       * evidence that this is an HLE context. LLE tasks must enter Sony's policy
-@@ -2722,6 +3630,32 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2722,6 +3679,32 @@ void spu_indirect_branch(spu_context* ctx)
              for (int i = 0; i < 64; i++) if (pages[i]) p += snprintf(line+p, sizeof(line)-p, " 0x%X", i<<12);
              fprintf(stderr, "%s\n", line); }
        } }
@@ -4139,7 +4195,7 @@ index 5fc50208..0ea6b8b4 100644
      { static int s_t = -1; if (s_t < 0) s_t = getenv("SPU_POLLTRACE") ? 1 : 0;
        if (s_t) { static uint64_t s_n = 0; static uint32_t s_last = 0; static uint64_t s_run = 0;
          if (ctx->pc == s_last) s_run++; else { s_last = ctx->pc; s_run = 1; }
-@@ -3049,6 +3983,7 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -3049,6 +4032,7 @@ void spu_indirect_branch(spu_context* ctx)
                        fprintf(stderr, "[jobexec] dumped LS at job entry -> %s\n", dp); }
                    s_dumped = 1; } } }
      }
@@ -4147,7 +4203,7 @@ index 5fc50208..0ea6b8b4 100644
      if (fn) {
          spu_check_stack_reset(ctx, fn);
          /* MUSTTAIL: a guest loop that iterates through an indirect branch (the
-@@ -3144,6 +4079,7 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -3144,6 +4128,7 @@ void spu_indirect_branch(spu_context* ctx)
       * WWS jobmanager writes a save/restore stub above its static
       * image and calls it). Interpret the live LS bytes; on success the next
       * branch re-enters lifted code via the trampoline. */
@@ -4155,7 +4211,7 @@ index 5fc50208..0ea6b8b4 100644
      if (spu_smc_microstep(ctx))
          return;
      /* Cap the unresolved-branch log PER IMAGE: a global cap let one noisy
-@@ -3316,4 +4252,102 @@ void spu_trace_rt(spu_context* ctx, uint32_t rt)
+@@ -3316,4 +4301,102 @@ void spu_trace_rt(spu_context* ctx, uint32_t rt)
  
  #ifdef __cplusplus
  }
