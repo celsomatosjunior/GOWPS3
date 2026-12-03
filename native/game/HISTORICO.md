@@ -268,6 +268,17 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**03/12/2026 (manhã): sementes das falhas de despacho — +0,7 q/s reais; captura automática no passo sementes.**
+- Retradução dos módulos de job com as 27 sementes do diagnóstico manual de 26/11 (alvos de desvio indireto sem
+  função traduzida, resolvidos pelo microstep), neutra em novembro: A/B 8 pares cypx x cxsj **27,65 -> 28,33, +0,68
+  (t 4,2, 7/8)**, 0 erros; 30 boots, 1200 s (28,02) e saves ok. Padrão local novo (~28,3 q/s reais).
+- Para a instalação limpa: `SPU_MISS_PCLOG` (ps3recomp 5a14a32e) registra esses alvos no formato do
+  `SPU_INTERP_PCLOG`; o passo `sementes` passa o arquivo ao `jobmod_seeds.py --falhas` (só pcs dentro da imagem do
+  módulo). Captura de teste: 111 sementes, 26 das 27 manuais; o build com elas empata com o manual (A/B +0,12, t 0,9).
+- Testados e neutros ou rejeitados sobre o padrão: PGO do PPU (-0,11), `SPU_IB_ENTRY_FAST` (+0,02), registradores PPU
+  em 337 funções (+0,09), RenderJobs em 3 SPUs, ModelServerPrep em 2 SPUs (31,99 q/s, mas imagem toda borrada: os jobs
+  consecutivos dependem um do outro; rejeitado).
+
 **03/12/2026: VMX rápido no PPU por padrão — ~24,8 -> ~27,7 q/s reais (INTEGRADO).**
 - Com MLAA e RenderJobs fora do caminho, o PPU principal virou o portão: ~95% ocupado, 20% girando à espera da
   ModelServer e ~14% nos auxiliares de float do VMX (`vmx_vmaddfp` 10%). O `--ppu-avx2` (AVX2/FMA no código PPU,
