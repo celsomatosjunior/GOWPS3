@@ -278,6 +278,12 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 - A/B 14 pares (mesmo exe, 0 x 1): nos 8 pares sem carga externa na máquina, **8/8 a favor, +0,57 q/s reais** (sem
   um ponto fora da curva); 0 divergências. 30 boots, 1200 s (28,65 q/s, 0 erros) e saves (autosave, manual, gravar e
   recarregar o novo) ok. Ligado por padrão no `rodar` (`SPU_IB_LEAN=0` desliga). Padrão local ~28,8 q/s reais.
+- Caçada de travada no boot depois de uma ocorrência rara do label 0x51 (família conhecida, ~1 em 300–400): 120
+  inicializações alternando `SPU_IB_LEAN` 1/0, nenhuma travada.
+- Neutros no mesmo dia (medidos e deixados de fora): sonda inline da cache de despacho na entrada enxuta (15 pares,
+  +0,03); PUTLLC sem reserva falhando sem o lock global de linha (8 pares, +0,11); ack de evento sem o lock (16 pares,
+  +0,15, t 1,2). O lock global de linha tem ~1,3 milhão de aquisições/s (PUTLLC 55%, ack de evento 23%), mas tirar
+  aquisições dele não move o quadro.
 
 **03/12/2026 (manhã): sementes das falhas de despacho — +0,7 q/s reais; captura automática no passo sementes.**
 - Retradução dos módulos de job com as 27 sementes do diagnóstico manual de 26/11 (alvos de desvio indireto sem
