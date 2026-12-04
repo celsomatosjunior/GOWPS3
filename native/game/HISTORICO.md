@@ -268,6 +268,22 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**04/12/2026 (madrugada): medições — quanto valem os ganchos EDGE locais e onde está o quadro agora.**
+- Ganchos EDGE locais (núcleos nativos + caminho direto) desligados por variável no mesmo exe: A/B 4 pares, máquina
+  limpa, **+1,05 q/s reais com eles** (−4,6 us por job EDGE, −15%). É o que falta à instalação feita só do
+  repositório; os núcleos são portes à mão de rotinas do módulo EDGE do jogo e por isso seguem locais (decisão do
+  Celso se e como publicar).
+- Registro 07 36 pelo caminho direto (conferido de novo no padrão atual: 22.710 de 22.710 registros iguais), tomado:
+  A/B 6 pares −0,5 us/job, mas q/s −0,28 → neutro como em 23/11, segue desligado. Só ganhos grandes por job passam
+  ao quadro.
+- Rastro do quadro (~33–38 ms): EDGE nas SPUs 0–2 o quadro inteiro, mas ~1,8 SPU ocupada em média; ModelServerPrep
+  numa SPU por ~16 ms, ~13 ms ocupada, ~3 ms de buracos em que a SPU está livre e o próximo job ainda não existe
+  (o PPU publicando). PPU principal: ~35% girando à espera das SPUs; o resto (~21 ms/quadro) é o trabalho dele.
+- Perfil da ModelServerPrep: código dos jobs 50%, despacho 11,6% (metade do resolvedor completo é o
+  microinterpretador dos stubs de salvar/restaurar gerados em tempo de execução, ~2% — abaixo do que o A/B mede),
+  DMA 7%, coerência 6%. Perfil da EDGE: skin nativo 12,8% (já AVX2), lock global de linha 4,7%, decodificação de
+  índices 4,4%, cópias de DMA 7%.
+
 **03/12/2026 (tarde): entrada enxuta do desvio indireto SPU — +0,57 q/s reais (INTEGRADO, `SPU_IB_LEAN=1`).**
 - Perfil da ModelServerPrep (wid 4, a cadeia serial que segura o fim da EDGE): ~10% no despacho indireto
   (`spu_indirect_branch` 6,2% + `spu_lifted_lookup` 3,6%). A desmontagem mostrou o resolvedor completo abrindo quadro
