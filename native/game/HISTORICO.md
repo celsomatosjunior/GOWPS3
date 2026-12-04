@@ -283,6 +283,15 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
   microinterpretador dos stubs de salvar/restaurar gerados em tempo de execução, ~2% — abaixo do que o A/B mede),
   DMA 7%, coerência 6%. Perfil da EDGE: skin nativo 12,8% (já AVX2), lock global de linha 4,7%, decodificação de
   índices 4,4%, cópias de DMA 7%.
+- Neutros da manhã (medidos e deixados de fora): threads quentes fixas em núcleos do CCD 0 (`GOW3_PIN=1`, 6 pares,
+  −0,02 — de novo, agora com o PPU no caminho crítico); log verboso desligado (`PS3_VERBOSE=0`, 8 pares, +0,11/0,00:
+  as ~1.000 linhas/s de log não pesam no quadro); threads reaproveitadas para as tarefas de taskset (a criação de uma
+  thread do SO por tarefa custava ~315 us do despacho ao início; com reúso ~20 us, mas 8 pares ~0 q/s e 2 travadas
+  de boot em ~53 com ele ligado — não entra).
+- Pista da travada rara de boot do MLAA (~1 em 300): as cinco tarefas trocam sinais em rodadas; na travada, a tarefa
+  3 espera um sinal que nenhuma outra envia na última rodada. A palavra de sinais não perde atualizações (PUTLLC
+  compara a linha inteira sob o lock; o consumo também é sob o lock), então falta descobrir por que o remetente não
+  sinaliza. Diagnóstico (anel em memória dos sinais) guardado localmente para retomar.
 
 **03/12/2026 (tarde): entrada enxuta do desvio indireto SPU — +0,57 q/s reais (INTEGRADO, `SPU_IB_LEAN=1`).**
 - Perfil da ModelServerPrep (wid 4, a cadeia serial que segura o fim da EDGE): ~10% no despacho indireto
