@@ -5911,14 +5911,20 @@ index f04fda63..4f89d0ec 100644
 +
  #endif /* SPU_HELPERS_H */
 diff --git a/runtime/spu/spu_interp.c b/runtime/spu/spu_interp.c
-index e9b8f613..ce623c3a 100644
+index e9b8f613..bb8e34db 100644
 --- a/runtime/spu/spu_interp.c
 +++ b/runtime/spu/spu_interp.c
-@@ -450,7 +450,16 @@ static void interp_stats_step(const spu_context* ctx)
+@@ -450,7 +450,22 @@ static void interp_stats_step(const spu_context* ctx)
      s_is_tot = 0; s_is_t0 = now;
  }
  
 +volatile uint64_t g_spu_interp_calls = 0;   /* entries into the interpreter (SPU_JOBREPLAY reports them) */
++/* g_spu_interp_hook: a title's hook, asked wherever control reaches a pc by a branch (or the start)
++ * while interpreting. It returns nonzero when it ran the code at ctx->pc itself and left ctx->pc where
++ * that code went (e.g. a position-independent routine a job copies to a different LS address each
++ * time, which no lift is registered for, recognised by its bytes and run from a lift that takes its
++ * base). NULL: nothing changes. */
++int (*g_spu_interp_hook)(spu_context* ctx) = 0;
 +static int interp_skip_seq(void)
 +{
 +    static int v = -1;
@@ -5931,7 +5937,7 @@ index e9b8f613..ce623c3a 100644
      if (interp_stats_on()) {
          /* Credit an entry inside a resident code region to the image that
           * owns it, so the list names the lift that's missing the entry. */
-@@ -476,6 +485,7 @@ uint32_t spu_interp_run_until(spu_context* ctx, uint32_t start_lsa, uint32_t sto
+@@ -476,6 +491,7 @@ uint32_t spu_interp_run_until(spu_context* ctx, uint32_t start_lsa, uint32_t sto
      static int _g1=-1; if(_g1<0){const char*e=getenv("YDKJ_CRI_GATE1TRACE");_g1=e?atoi(e):0;}
      static int _g1in=0;
      uint32_t ring[64]; int rc=0, rn=0;
@@ -5939,7 +5945,7 @@ index e9b8f613..ce623c3a 100644
      for (;;) {
          /* Match the lifted path: only synthetic HLE tasks may bypass the
           * resident policy. Real tasksets also store 0xA70 in their API table.
-@@ -497,7 +507,13 @@ uint32_t spu_interp_run_until(spu_context* ctx, uint32_t start_lsa, uint32_t sto
+@@ -497,7 +513,15 @@ uint32_t spu_interp_run_until(spu_context* ctx, uint32_t start_lsa, uint32_t sto
           * un-lifted image (e.g. a title's raw SPU jobs) must never rejoin
           * another image's functions that happen to share an LS address. */
          /* ponytail: pc-only match; a recursive call through the same site would stop early -- compare r1 too if one shows up. */
@@ -5948,6 +5954,8 @@ index e9b8f613..ce623c3a 100644
 +         * pc + 4) or at the start; a straight run through interpreted code asks the dispatch cache once per
 +         * instruction otherwise (~18% of an interpreted SPU in God of War III). Falling sequentially into the start
 +         * of a lifted function keeps interpreting it. */
++        if (g_spu_interp_hook && ctx->pc != prev_pc + 4u && !(stop_lsa && ctx->pc == stop_lsa) &&
++            g_spu_interp_hook(ctx)) { prev_pc = 0xFFFFFFF0u; continue; }
 +        if (ctx->image_id >= 0 && ((stop_lsa && ctx->pc == stop_lsa) ||
 +                                   ((!interp_skip_seq() || ctx->pc != prev_pc + 4u) && spu_lifted_lookup(ctx, ctx->pc)))) { g_spu_interp_steps = steps; g_spu_interp_last_pc = ctx->pc; return ctx->pc; }  /* rejoin fast path */
 +        prev_pc = ctx->pc;
@@ -9818,6 +9826,258 @@ index 00000000..15cbe144
 +    assert "uint8_t* _ls = ctx->ls; SPU_LS_MIRROR_CHECK(ctx);" in out
 +    assert out.rstrip().endswith("SPU_LS_MIRROR_MODULE()")
 +    print("ok")
+diff --git a/tools/spu_pic_lift.py b/tools/spu_pic_lift.py
+new file mode 100644
+index 00000000..adcc89d8
+--- /dev/null
++++ b/tools/spu_pic_lift.py
+@@ -0,0 +1,246 @@
++#!/usr/bin/env python3
++"""spu_pic_lift.py: lift a position-independent SPU module into C that takes the module's load base.
++
++Some SPU jobs carry a small code module (in the PPU image) and copy it to a different local-store address each
++time they run. No lift registered at a fixed LS address ever matches it, so all of it runs in the interpreter
++(God of War III's BatchJobList: ~7 million interpreted steps a second, ~90% of that workload). This lifts the
++module once with spu_lifter.py at base 0 and rewrites the result so every pc-relative value is relative to a
++base B given at run time:
++
++  - lqr/stqr (spu_ls_read128/spu_ls_write128 with a literal address inside the module) -> B + offset;
++  - the final `bi $r0` (SPU_RET) -> return to the hook, which continues at r0 as the SPU would;
++  - SPU_DIRECT to another entry of the module -> a direct call with the same base (tail call).
++
++Anything else that depends on the pc (spu_link, a direct branch out of the module, SPU_INL_RET, a write of
++ctx->pc...) is refused: the module is then left to the interpreter. The output also has an interpreter hook
++(runtime/spu/spu_interp.c g_spu_interp_hook): where control reaches a pc by a branch, an entry is recognised
++by its first word and then by comparing the module's bytes in local store with the original in guest memory,
++and the lift runs. Run time: SPU_PIC=0 turns the hook off; SPU_PIC=2 shadows (runs the lift and the
++interpreter from the same state, compares every register and the whole local store and keeps the
++interpreter's result); SPU_PIC_STATS=<s> prints counters every <s> seconds.
++
++The spec names guest addresses only (no game bytes): <ea>:<size>:<cmp>:<start>-<end>[/<start>-<end>...], all
++hex, the function ranges relative to the module; several specs separated by ';' (or one per line in @file).
++
++Usage: spu_pic_lift.py --elf EBOOT.ELF --spec SPEC --out spu_pic.c
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import re
++import struct
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++HERE = Path(__file__).resolve().parent
++
++
++def elf_bytes(elf: bytes, ea: int, size: int) -> bytes:
++    """Bytes at guest address ea from the PT_LOAD segments of a big-endian ELF64."""
++    if elf[:4] != b"\x7fELF" or elf[4] != 2 or elf[5] != 2:
++        raise ValueError("not a big-endian ELF64")
++    phoff = struct.unpack(">Q", elf[0x20:0x28])[0]
++    phes, phn = struct.unpack(">HH", elf[0x36:0x3A])
++    for i in range(phn):
++        t, _, off, va, _, fs, _ = struct.unpack(">IIQQQQQ", elf[phoff + i * phes:phoff + i * phes + 48])
++        if t == 1 and va <= ea and ea + size <= va + fs:
++            return elf[off + ea - va:off + ea - va + size]
++    raise ValueError(f"0x{ea:X}+0x{size:X} is not in a PT_LOAD segment of the file")
++
++
++def parse_spec(spec: str) -> list[dict]:
++    out = []
++    for s in re.split(r"[;\s]+", spec.strip()):
++        if not s:
++            continue
++        ea, size, cmp_, ranges = s.split(":")
++        fns = []
++        for r in ranges.split("/"):
++            a, b = r.split("-")
++            fns.append((int(a, 16), int(b, 16)))
++        out.append({"ea": int(ea, 16), "size": int(size, 16), "cmp": int(cmp_, 16), "fns": fns})
++    return out
++
++
++def lift(blob: bytes, fns: list, prefix: str) -> str:
++    with tempfile.TemporaryDirectory() as td:
++        tdp = Path(td)
++        (tdp / "m.bin").write_bytes(blob)
++        (tdp / "f.json").write_text(json.dumps([{"start": a, "end": b} for a, b in fns]))
++        subprocess.run([sys.executable, str(HERE / "spu_lifter.py"), str(tdp / "m.bin"), "--base", "0",
++                        "--functions", str(tdp / "f.json"), "--symbol-prefix", prefix, "-o", str(tdp)],
++                       check=True, capture_output=True)
++        return (tdp / "spu_recomp.c").read_text(encoding="utf-8")
++
++
++def rebase(src: str, prefix: str, m: dict) -> list[tuple[int, str]]:
++    """The lifted bodies with every pc-relative value relative to B. Raises if something cannot be rebased."""
++    entries = {a for a, _ in m["fns"]}
++    bodies = []
++    for a, _ in m["fns"]:
++        name = f"{prefix}spu_func_{a:08X}"
++        mm = re.search(r"void " + name + r"\(spu_context\* ctx\) \{\n(.*?)\n\}\n", src, re.S)
++        if not mm:
++            raise ValueError(f"{name} missing from the lifter's output")
++        b = mm.group(1)
++
++        def ls_lit(x):
++            v = int(x.group(2), 16)
++            if v >= m["size"]:
++                raise ValueError(f"{name}: local-store literal 0x{v:X} outside the module")
++            return f"spu_ls_{x.group(1)}128(ctx, B + 0x{v:X}{x.group(3)}"
++        b = re.sub(r"spu_ls_(read|write)128\(ctx, (0x[0-9A-Fa-f]+)([,)])", ls_lit, b)
++        b = b.replace("SPU_RET(ctx);", "return;")
++
++        def direct(x):
++            t = int(x.group(1), 16)
++            if t not in entries:
++                raise ValueError(f"{name}: direct branch to 0x{t:X}, not an entry of the module")
++            return f"{prefix}{t:X}(ctx, B); return;"
++        b = re.sub(r"\{ SPU_DIRECT\(ctx, (0x[0-9A-Fa-f]+), \w+\); \}", direct, b)
++        for bad in ("SPU_DIRECT", "SPU_TAILCALL", "spu_link(", "SPU_INL_RET", "ctx->pc", "SPU_RET", "spu_indirect", "SPU_BI",
++                    "SPU_DRAIN", "g_spu_trampoline_fn"):
++            if bad in b:
++                raise ValueError(f"{name}: '{bad}' depends on the pc and is not rebased")
++        bodies.append((a, b))
++    return bodies
++
++
++HOOK = r'''
++static volatile long long spu_pic_n_run, spu_pic_n_cmp, spu_pic_n_shadow, spu_pic_n_near, spu_pic_n_diff, spu_pic_n_inc;
++static _Thread_local int spu_pic_inside;
++
++static uint32_t spu_pic_be32(const uint8_t* p)
++{
++    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
++}
++
++static void spu_pic_stats(void)
++{
++    static int s = -1; static unsigned long long t0;
++    if (s < 0) { const char* e = getenv("SPU_PIC_STATS"); s = e ? atoi(e) : 0; }
++    if (s <= 0) return;
++    struct timespec ts; timespec_get(&ts, TIME_UTC);
++    const unsigned long long now = (unsigned long long)ts.tv_sec * 1000ull + (unsigned long long)ts.tv_nsec / 1000000ull;
++    if (!t0) { t0 = now; return; }
++    if (now - t0 < (unsigned long long)s * 1000ull) return;
++    t0 = now;
++    fprintf(stderr, "[spu-pic] runs=%lld other-bytes=%lld shadow=%lld near=%lld differ=%lld incomplete=%lld\n",
++            spu_pic_n_run, spu_pic_n_cmp, spu_pic_n_shadow, spu_pic_n_near, spu_pic_n_diff, spu_pic_n_inc);
++}
++
++/* SPU_PIC=2: the lift and the interpreter from the same state. A word that differs only by the sign of a zero
++ * or by up to 2 units in the last place counts as "near": the lifted code uses the approximate float helpers
++ * the rest of the lifted SPU code uses, the interpreter the exact ones. */
++static void spu_pic_shadow(spu_context* ctx, uint32_t pc, void (*fn)(spu_context*, uint32_t), uint32_t B)
++{
++    static _Thread_local uint8_t* ls0; static _Thread_local uint8_t* lsn;
++    if (!ls0) { ls0 = (uint8_t*)malloc(0x40000); lsn = (uint8_t*)malloc(0x40000); if (!ls0 || !lsn) abort(); }
++    u128 g0[128], gn[128];
++    memcpy(g0, ctx->gpr, sizeof g0); memcpy(ls0, ctx->ls, 0x40000);
++    const uint32_t ret = ctx->gpr[0]._u32[0] & 0x3FFFCu;
++    fn(ctx, B);
++    memcpy(gn, ctx->gpr, sizeof gn); memcpy(lsn, ctx->ls, 0x40000);
++    memcpy(ctx->gpr, g0, sizeof g0); memcpy(ctx->ls, ls0, 0x40000);
++    spu_pic_inside = 1;
++    const uint32_t end = spu_interp_run_until(ctx, pc, ret);
++    spu_pic_inside = 0;
++    _InterlockedIncrement64(&spu_pic_n_shadow);
++    if ((end & 0x3FFFCu) != ret || (ctx->pc & 0x3FFFCu) != ret) { _InterlockedIncrement64(&spu_pic_n_inc); return; }
++    long long out = 0, near = 0; uint32_t ea = 0, wa = 0, wb = 0;
++#define SPU_PIC_CMP(x_, y_, at_) do { const uint32_t pic_x = (x_), pic_y = (y_); if (pic_x != pic_y) { \
++        const uint32_t pic_d = ((pic_x ^ pic_y) & 0x80000000u) ? 0xFFFFFFFFu \
++                             : (pic_x > pic_y ? pic_x - pic_y : pic_y - pic_x); \
++        if (((pic_x | pic_y) & 0x7FFFFFFFu) == 0 || pic_d <= 2) near++; \
++        else { if (!out) { ea = (at_); wa = pic_x; wb = pic_y; } out++; } } } while (0)
++    for (int r = 0; r < 128; r++) for (int k = 0; k < 4; k++) SPU_PIC_CMP(gn[r]._u32[k], ctx->gpr[r]._u32[k], 0x80000000u | (uint32_t)r);
++    for (uint32_t a = 0; a < 0x40000u; a += 16) if (memcmp(lsn + a, ctx->ls + a, 16))
++        for (uint32_t k = 0; k < 16; k += 4) SPU_PIC_CMP(spu_pic_be32(lsn + a + k), spu_pic_be32(ctx->ls + a + k), a + k);
++#undef SPU_PIC_CMP
++    if (near) _InterlockedIncrement64(&spu_pic_n_near);
++    if (out && _InterlockedIncrement64(&spu_pic_n_diff) <= 12)
++        fprintf(stderr, "[spu-pic] differ: %lld words (+%lld near), first %s0x%05X lift %08X interp %08X (base 0x%05X)\n",
++                out, near, (ea & 0x80000000u) ? "r" : "LS ", ea & 0x3FFFFu, wa, wb, B);
++}
++
++static int spu_pic_hook(spu_context* ctx)
++{
++    static int mode = -1;
++    if (mode < 0) { const char* e = getenv("SPU_PIC"); mode = e ? atoi(e) : 1; }
++    if (mode <= 0 || spu_pic_inside) return 0;
++    const uint32_t pc = ctx->pc & 0x3FFFCu, w = spu_pic_be32(ctx->ls + pc);
++    for (unsigned i = 0; i < sizeof spu_pic_entries / sizeof spu_pic_entries[0]; i++) {
++        const struct spu_pic_entry* e = &spu_pic_entries[i];
++        if (w != e->word || pc < e->off) continue;
++        const uint32_t B = pc - e->off;
++        if (B + e->size > 0x40000u || memcmp(ctx->ls + B, vm_base + e->ea, e->cmp) != 0) {
++            _InterlockedIncrement64(&spu_pic_n_cmp); continue;
++        }
++        _InterlockedIncrement64(&spu_pic_n_run);
++        spu_pic_stats();
++        if (mode == 2) { spu_pic_shadow(ctx, pc, e->fn, B); return 1; }
++        e->fn(ctx, B);
++        ctx->pc = ctx->gpr[0]._u32[0] & 0x3FFFCu;   /* the module's bi $r0 */
++        return 1;
++    }
++    return 0;
++}
++
++#if defined(_MSC_VER) && !defined(__clang__)
++#pragma section(".CRT$XCU", read)
++static void spu_pic_install(void);
++__declspec(allocate(".CRT$XCU")) static void (*spu_pic_install_p)(void) = spu_pic_install;
++static void spu_pic_install(void) { g_spu_interp_hook = spu_pic_hook; }
++#else
++__attribute__((constructor)) static void spu_pic_install(void) { g_spu_interp_hook = spu_pic_hook; }
++#endif
++'''
++
++
++def generate(elf: bytes, specs: list[dict], mark_floats: bool = False) -> str:
++    """mark_floats: the float operands to clamp marked with SPU_AXI (tools/spu_float_inputs.py), as the build
++    marks every other lifted SPU source when it compiles them with the approximate float helpers."""
++    parts = ["/* Generated by ps3recomp tools/spu_pic_lift.py from the title's own ELF -- do not edit. */",
++             "#include <stdint.h>", "#include <stdio.h>", "#include <stdlib.h>", "#include <string.h>",
++             "#include <time.h>", "#include <intrin.h>", '#include "spu_context.h"', '#include "spu_helpers.h"',
++             "extern uint8_t* vm_base;", "extern int (*g_spu_interp_hook)(spu_context* ctx);",
++             "extern uint32_t spu_interp_run_until(spu_context* ctx, uint32_t start_lsa, uint32_t stop_lsa);", ""]
++    table = []
++    for k, m in enumerate(specs):
++        blob = elf_bytes(elf, m["ea"], m["size"])
++        prefix = f"spu_pic{k}_"
++        src = lift(blob, m["fns"], prefix)
++        if mark_floats:
++            from spu_float_inputs import mark_float_inputs
++            src = mark_float_inputs(src)[0]
++        bodies = rebase(src, prefix, m)
++        for a, _ in bodies:
++            parts.append(f"static void {prefix}{a:X}(spu_context* ctx, const uint32_t B);")
++        for a, b in bodies:
++            parts += [f"/* module 0x{m['ea']:X} + 0x{a:X} */",
++                      f"static void {prefix}{a:X}(spu_context* ctx, const uint32_t B) {{", b, "}", ""]
++            word = struct.unpack(">I", blob[a:a + 4])[0]
++            table.append(f"    {{ 0x{word:08X}u, 0x{a:X}u, 0x{m['ea']:X}u, 0x{m['size']:X}u, 0x{m['cmp']:X}u, {prefix}{a:X} }},")
++    parts += ["struct spu_pic_entry { uint32_t word, off, ea, size, cmp; void (*fn)(spu_context*, uint32_t); };",
++              "static const struct spu_pic_entry spu_pic_entries[] = {", *table, "};", HOOK]
++    return "\n".join(parts)
++
++
++def main() -> None:
++    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
++    ap.add_argument("--elf", required=True)
++    ap.add_argument("--spec", required=True, help="<ea>:<size>:<cmp>:<start>-<end>[/...][;...] or @file")
++    ap.add_argument("--out", required=True)
++    ap.add_argument("--mark-floats", action="store_true", help="mark float operands to clamp (SPU_AX_CLAMP builds)")
++    a = ap.parse_args()
++    spec = Path(a.spec[1:]).read_text(encoding="utf-8") if a.spec.startswith("@") else a.spec
++    text = generate(Path(a.elf).read_bytes(), parse_spec(spec), a.mark_floats)
++    Path(a.out).write_text(text, encoding="utf-8")
++    print(f"spu_pic_lift: {a.out} ({len(parse_spec(spec))} module(s))")
++
++
++if __name__ == "__main__":
++    main()
 diff --git a/tools/spu_program_pipeline.py b/tools/spu_program_pipeline.py
 index 36cbc240..d18fb1db 100644
 --- a/tools/spu_program_pipeline.py
@@ -11035,6 +11295,92 @@ index 00000000..3a963680
 +        b = fn("m_spu_func_00000200", ["ctx->gpr[5] = spu_il(0);", "ctx->gpr[6] = spu_il(0);", "SPU_RET(ctx);"])
 +        out, _ = L.process(a + b)
 +        self.assertEqual(stores(out, "m_spu_func_00000100"), [5, 6])
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/test_spu_pic_lift.py b/tools/test_spu_pic_lift.py
+new file mode 100644
+index 00000000..26ba9a35
+--- /dev/null
++++ b/tools/test_spu_pic_lift.py
+@@ -0,0 +1,80 @@
++#!/usr/bin/env python3
++"""Tests for spu_pic_lift.py on a synthetic module (hand-assembled SPU words in a minimal big-endian ELF64)."""
++import struct
++import sys
++import unittest
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from spu_pic_lift import elf_bytes, generate, parse_spec  # noqa: E402
++
++
++def ai(rt, ra, i10):
++    return (0x1C << 24) | ((i10 & 0x3FF) << 14) | (ra << 7) | rt
++
++
++def ri16(op9, rt, at, target):
++    return (op9 << 23) | ((((target - at) >> 2) & 0xFFFF) << 7) | rt
++
++
++def lqr(rt, at, target):
++    return ri16(0x067, rt, at, target)
++
++
++def br(at, target):
++    return ri16(0x064, 0, at, target)
++
++
++def brsl(rt, at, target):
++    return ri16(0x066, rt, at, target)
++
++
++BI_R0 = 0x35000000
++
++
++def module(words: list[int], size: int = 0x30) -> bytes:
++    b = b"".join(struct.pack(">I", w) for w in words)
++    return b + bytes(range(size - len(b)))
++
++
++def elf(code: bytes, va: int = 0x10000) -> bytes:
++    hdr = bytearray(0x40)
++    hdr[:6] = b"\x7fELF\x02\x02"
++    struct.pack_into(">Q", hdr, 0x20, 0x40)            # e_phoff
++    struct.pack_into(">HH", hdr, 0x36, 56, 1)          # e_phentsize, e_phnum
++    ph = struct.pack(">IIQQQQQQ", 1, 5, 0x78, va, va, len(code), len(code), 0x10)
++    return bytes(hdr) + ph + code
++
++
++class PicLift(unittest.TestCase):
++    def test_elf_bytes(self):
++        code = module([ai(3, 3, 1), BI_R0])
++        self.assertEqual(elf_bytes(elf(code), 0x10004, 4), struct.pack(">I", BI_R0))
++        with self.assertRaises(ValueError):
++            elf_bytes(elf(code), 0x20000, 4)
++
++    def test_rebase(self):
++        # F: ai; lqr r2, data; bi $r0   E2 (+0xC): ai; br F
++        code = module([ai(3, 3, 1), lqr(2, 0x4, 0x20), BI_R0, ai(4, 4, 2), br(0x10, 0x0)])
++        out = generate(elf(code), parse_spec("10000:30:20:0-C/C-14"))
++        self.assertIn("spu_ls_read128(ctx, B + 0x20)", out)
++        self.assertIn("spu_pic0_0(ctx, B); return;", out)
++        self.assertIn("static void spu_pic0_C(spu_context* ctx, const uint32_t B)", out)
++        self.assertIn("{ 0x%08Xu, 0x0u, 0x10000u, 0x30u, 0x20u, spu_pic0_0 }" % ai(3, 3, 1), out)
++        self.assertIn("{ 0x%08Xu, 0xCu, 0x10000u, 0x30u, 0x20u, spu_pic0_C }" % ai(4, 4, 2), out)
++        self.assertNotIn("SPU_RET(ctx)", out)
++
++    def test_refuses_pc_dependence(self):
++        # a brsl writes the absolute return pc into a register: not rebased, so the module is refused
++        code = module([brsl(126, 0x0, 0x4), ai(3, 3, 1), BI_R0])
++        with self.assertRaises(ValueError):
++            generate(elf(code), parse_spec("10000:30:20:0-C"))
++
++    def test_refuses_branch_out(self):
++        code = module([ai(3, 3, 1), br(0x4, 0x100)])
++        with self.assertRaises(Exception):
++            generate(elf(code), parse_spec("10000:30:20:0-8"))
++
 +
 +if __name__ == "__main__":
 +    unittest.main()

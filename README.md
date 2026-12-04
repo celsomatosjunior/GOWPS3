@@ -82,7 +82,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 
 ## Onde estamos
 
-**Resumo atualizado em 03/12/2026**, com os testes de desenvolvimento registrados até esta data.
+**Resumo atualizado em 04/12/2026**, com os testes de desenvolvimento registrados até esta data.
 
 | Área | Estado atual |
 |---|---|
@@ -93,7 +93,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 | Gameplay | ◐ Combate na fase inicial, contra Poseidon |
 | Controles | ✔ Entrada de controle funcionando nos testes |
 | Saves | ✔ Carregar, salvar manualmente, continuar depois de morrer e reabrir um save conferidos |
-| Desempenho | ◐ Cerca de **29 quadros reais por segundo** na cena de referência (~19 em 01/12) |
+| Desempenho | ◐ Cerca de **31 quadros reais por segundo** na cena de referência (~19 em 01/12) |
 | Estabilidade | ◐ Baterias de inicialização e execuções de 20 minutos sem travar; casos raros em observação |
 | Campanha completa | ○ Ainda não validada de ponta a ponta |
 | Instalação para terceiros | ○ Ainda depende de tornar reproduzíveis etapas e dados gerados localmente |
@@ -118,6 +118,7 @@ Quadros reais por segundo na mesma luta da fase inicial:
 | 03/12/2026 | ~27,7 | instruções vetoriais AVX2/FMA no código traduzido do PPU |
 | 03/12/2026 | ~28,3 | sementes dos desvios indiretos SPU que falhavam |
 | 03/12/2026 | ~28,9 | entrada enxuta do desvio indireto nos jobs SPU |
+| 04/12/2026 | ~31 | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
 
 ### Sobre os números de FPS
 
@@ -163,6 +164,12 @@ execução de 20 minutos e os saves: RenderJobs e BatchJobList em até dois SPUs
 SPU (+0,6), instruções AVX2/FMA no PPU, bit a bit iguais às originais (+2,9), sementes dos desvios
 que falhavam (+0,7) e uma entrada enxuta para os desvios indiretos dos jobs SPU (+0,6). Total:
 **~18,6 → ~28,9 FPS reais em dois dias**.
+
+Em 04/12 apareceu a causa de a `BatchJobList` rodar quase toda no interpretador SPU: o job copia um
+pequeno módulo de código (1,5 KB, guardado no executável) para um endereço diferente da memória local a cada
+vez, e nenhuma tradução feita para um endereço fixo casava com ele. Uma ferramenta nova traduz esse tipo de
+módulo com o endereço como parâmetro e o reconhece pelo conteúdo. Ganho de **+2,2 a +3,1 FPS reais** em pares
+alternados (~28,3 → ~31), com as mesmas validações.
 
 A tentativa de dividir a `ModelServerPrep` entre dois SPUs chegou a 32 FPS, mas deixou a imagem
 errada, porque cada job dessa lista depende do anterior. Foi descartada.

@@ -268,6 +268,35 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**04/12/2026 (tarde): módulo SPU independente de posição da BatchJobList traduzido — +2,2 q/s reais (~28,3 -> ~30,5).**
+- A wid 5 (BatchJobList) rodava ~90% no interpretador SPU desde sempre. Um histograma de passos por pc exato e uma
+  cópia da LS da SPU que interpretava mostraram a causa: um módulo de código de 0x5F0 bytes guardado no EBOOT, que o
+  job copia para um endereço diferente da LS a cada vez. Nenhuma tradução registrada num endereço fixo casava com ele,
+  então todo ele (um laço que monta matrizes 4x4 a partir de quatérnios, 64 bytes por elemento) passava pelo
+  interpretador, ~7 milhões de passos por segundo. O PPU principal esperava essa lista no começo de cada quadro.
+- ps3recomp: `tools/spu_pic_lift.py` traduz um módulo assim com o `spu_lifter.py` e reescreve o resultado para uma base
+  dada em tempo de execução (leituras relativas ao pc viram base + deslocamento, o retorno volta ao chamador, saltos
+  entre entradas do módulo viram chamadas com a mesma base; qualquer outra dependência do pc é recusada). Gera também
+  um gancho para o interpretador (`g_spu_interp_hook`, novo em `spu_interp.c`): onde o controle chega por desvio, a
+  entrada é reconhecida pela primeira palavra e depois pela comparação dos bytes do módulo na LS com o original na
+  memória do PPU. `SPU_PIC=0` desliga; `SPU_PIC=2` roda a tradução e o interpretador a partir do mesmo estado e compara
+  registradores e LS inteiros.
+- gow3_build.py: `--spu-pic <especificação ou @arquivo>` gera o `spu_pic.c` do EBOOT.ELF da pasta de trabalho e o compila
+  com as demais fontes SPU. A especificação (endereço do módulo no EBOOT e faixas das funções) fica local, como as
+  listas de laços.
+- Exatidão: na sombra, ~1.700 execuções por segundo reconhecidas, nenhum módulo com bytes diferentes, nenhuma
+  execução incompleta; as diferenças são só do modelo de float (o interpretador usa os ajudantes exatos, o código
+  traduzido do projeto inteiro usa o aproximado): sinal de zero e até 2 ULP na maioria, e resíduos de cancelamento em
+  números minúsculos. Capturas em combate corretas (modelos e poses íntegros).
+- Velocidade: A/B 8 pares no mesmo exe, desligado x ligado: **+2,21 q/s reais (medianas 28,3 -> 30,5), 8 de 8, t ~10**,
+  0 divergências do executor; a wid 5 caiu de ~316 para ~56 ms de SPU por segundo. Validação: 30 inicializações sem
+  travar, 1.200 s (mediana 30,9), saves (carrega o autosave, escolhe o manual, grava um novo e o reabre).
+- Exe final pelo caminho genérico (`--spu-pic`, com os operandos de float marcados como no resto do código SPU):
+  sombra igual, A/B 4 pares **+3,1 q/s** (~28,0 -> ~31,1), 15 inicializações sem travar, capturas corretas.
+- Neutros desta manhã: re-sondar a ModelServerPrep na própria lane depois de uma rodada vazia
+  (`SPURS_PM_EMPTY_SPIN`, 8 pares ~0 e EDGE pior) e o passe do kernel a cada 50 us (pior). A travada rara de boot do
+  MLAA não se repetiu em 160 boots com os diagnósticos (taxa baixa demais para caçar assim).
+
 **04/12/2026 (madrugada): medições — quanto valem os ganchos EDGE locais e onde está o quadro agora.**
 - Ganchos EDGE locais (núcleos nativos + caminho direto) desligados por variável no mesmo exe: A/B 4 pares, máquina
   limpa, **+1,05 q/s reais com eles** (−4,6 us por job EDGE, −15%). É o que falta à instalação feita só do

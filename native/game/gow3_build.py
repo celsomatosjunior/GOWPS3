@@ -421,6 +421,26 @@ def add_spu_jobs(args, proj: Path, cm: Path):
                 alvo.write_text(texto, encoding="utf-8")
             novas.append(alvo)
         fontes = novas + fontes[-1:]
+    if args.spu_pic:
+        # Módulos SPU independentes de posição (ps3recomp tools/spu_pic_lift.py): código que um job copia para um
+        # endereço diferente da LS a cada vez e por isso rodava todo no interpretador. A especificação (endereços do
+        # módulo no EBOOT e faixas das funções) é local; o código sai do EBOOT.ELF da pasta de trabalho.
+        sys.path.insert(0, str(Path(args.ps3recomp).resolve() / "tools"))
+        from spu_pic_lift import generate, parse_spec
+        spec = args.spu_pic
+        if spec.startswith("@"):
+            spec = Path(spec[1:]).read_text(encoding="utf-8")
+        elf = Path(args.trabalho).resolve() / "EBOOT.ELF"
+        if not elf.is_file():
+            raise StepError(f"--spu-pic: {elf} não existe (rode o passo elf)")
+        d = proj / "spu_pic"
+        d.mkdir(parents=True, exist_ok=True)
+        alvo = d / "spu_pic.c"
+        texto = generate(elf.read_bytes(), parse_spec(spec), mark_floats=args.spu_float == "aprox")
+        if not alvo.is_file() or alvo.read_text(encoding="utf-8") != texto:
+            alvo.write_text(texto, encoding="utf-8")
+        print(f"  --spu-pic: {len(parse_spec(spec))} módulo(s) em {alvo.name}")
+        fontes = fontes[:-1] + [alvo] + fontes[-1:]
     lista = "\n".join(f'    "{c.as_posix()}"' for c in fontes)
     cm.write_text(cm.read_text(encoding="utf-8") + "\n# GOW3: módulos de job Wws traduzidos (nativos)\n"
                   f"set(GOW3_SPU_JOBS\n{lista}\n)\n"
@@ -1067,6 +1087,9 @@ def main() -> int:
                     help="trechos de laços SPU anexados a uma função: <módulo>:<anfitriã>:<trecho>,<trecho>;... "
                          "(ex. 912f:4948:4C00; @arquivo lê de um arquivo; ps3recomp tools/spu_fuse_cycle.py; padrão: "
                          "<trabalho>/ciclos/ciclos.txt quando existe, gerado pelo passo ciclos)")
+    ap.add_argument("--spu-pic", default="",
+                    help="módulos SPU independentes de posição a traduzir (ps3recomp tools/spu_pic_lift.py): "
+                         "<ea>:<tam>:<cmp>:<ini>-<fim>[/...][;...] ou @arquivo; no jogo SPU_PIC=0 desliga, 2 = sombra")
     ap.add_argument("--spu-ganchos", default="",
                     help="pasta com ganchos.json: chamadas nativas inseridas em funções SPU traduzidas (só local; "
                          "padrão: <trabalho>/edge_nativo, quando existe)")
