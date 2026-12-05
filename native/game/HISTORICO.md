@@ -293,6 +293,14 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
   travar, 1.200 s (mediana 30,9), saves (carrega o autosave, escolhe o manual, grava um novo e o reabre).
 - Exe final pelo caminho genérico (`--spu-pic`, com os operandos de float marcados como no resto do código SPU):
   sombra igual, A/B 4 pares **+3,1 q/s** (~28,0 -> ~31,1), 15 inicializações sem travar, capturas corretas.
+- Quadro depois disso (~33 ms): a BatchJobList caiu para ~1 ms; de 0 a ~12 ms o PPU principal executa a lógica do jogo
+  (sem esperar), e só então publica a ModelServerPrep, que vai de ~12,5 a ~31 ms enquanto o PPU espera por ela. Esse
+  é o caminho crítico agora. Registradores do PPU em variáveis locais em 337 funções (25% da fase de lógica) seguem
+  neutros (4 pares +0,10); RenderJobs em 3 SPUs também (o fim dela não segura a ModelServerPrep).
+- PGO no código SPU (perfil local refeito sobre o padrão novo): 16 pares +0,3 a +0,4 q/s (t ~2,5), com a EDGE ~1 us
+  por job mais lenta. Fica como modo opcional para o executável final, como em 24/11.
+- Próximo: o laço de teste de caixas da ModelServerPrep (7,9% dela) como núcleo nativo, validado pela reprodução das
+  capturas de jobs, e o laço mais quente da lógica do PPU na fase 0–12 ms.
 - Neutros desta manhã: re-sondar a ModelServerPrep na própria lane depois de uma rodada vazia
   (`SPURS_PM_EMPTY_SPIN`, 8 pares ~0 e EDGE pior) e o passe do kernel a cada 50 us (pior). A travada rara de boot do
   MLAA não se repetiu em 160 boots com os diagnósticos (taxa baixa demais para caçar assim).
