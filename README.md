@@ -82,7 +82,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 
 ## Onde estamos
 
-**Resumo atualizado em 04/12/2026**, com os testes de desenvolvimento registrados até esta data.
+**Resumo atualizado em 06/12/2026**, com os testes de desenvolvimento registrados até esta data.
 
 | Área | Estado atual |
 |---|---|
@@ -93,7 +93,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 | Gameplay | ◐ Combate na fase inicial, contra Poseidon |
 | Controles | ✔ Entrada de controle funcionando nos testes |
 | Saves | ✔ Carregar, salvar manualmente, continuar depois de morrer e reabrir um save conferidos |
-| Desempenho | ◐ Cerca de **31 quadros reais por segundo** na cena de referência (~19 em 01/12) |
+| Desempenho | ◐ Cerca de **33 quadros reais por segundo** na cena de referência (~19 em 01/12) |
 | Estabilidade | ◐ Baterias de inicialização e execuções de 20 minutos sem travar; casos raros em observação |
 | Campanha completa | ○ Ainda não validada de ponta a ponta |
 | Instalação para terceiros | ○ Ainda depende de tornar reproduzíveis etapas e dados gerados localmente |
@@ -119,6 +119,7 @@ Quadros reais por segundo na mesma luta da fase inicial:
 | 03/12/2026 | ~28,3 | sementes dos desvios indiretos SPU que falhavam |
 | 03/12/2026 | ~28,9 | entrada enxuta do desvio indireto nos jobs SPU |
 | 04/12/2026 | ~31 | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
+| 06/12/2026 | ~33 | a instância SPURS secundária ("Little") com dois SPUs em vez de um |
 
 ### Sobre os números de FPS
 
@@ -170,6 +171,12 @@ pequeno módulo de código (1,5 KB, guardado no executável) para um endereço d
 vez, e nenhuma tradução feita para um endereço fixo casava com ele. Uma ferramenta nova traduz esse tipo de
 módulo com o endereço como parâmetro e o reconhece pelo conteúdo. Ganho de **+2,2 a +3,1 FPS reais** em pares
 alternados (~28,3 → ~31), com as mesmas validações.
+
+Em 06/12, uma sonda na espera do processador principal mostrou o que o segurava antes de publicar a
+`ModelServerPrep`: um lote de jobs da instância SPURS secundária ("Little"), que o jogo cria com um SPU só,
+dividido entre duas listas. Com dois SPUs nessa instância (cada lista continua num SPU por vez) a espera some
+e o jogo foi de ~31 para **~33 FPS reais** (+1,96 em pares alternados, 7 de 7), com 51 inicializações,
+20 minutos, imagem e saves conferidos.
 
 A tentativa de dividir a `ModelServerPrep` entre dois SPUs chegou a 32 FPS, mas deixou a imagem
 errada, porque cada job dessa lista depende do anterior. Foi descartada.

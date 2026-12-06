@@ -268,6 +268,24 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**06/12/2026: instância SPURS "Little" em 2 SPUs por padrão — +1,96 q/s reais (~31 -> ~33).**
+- Quem segura a ModelServerPrep (wid 4): uma sonda local na espera em giro do PPU (func_002EAFB0: o mínimo dos 7
+  contadores de progresso de um lote de jobs comparado a um alvo) mostrou, por quadro, a ordem dos lotes que o PPU
+  espera antes de publicar a wid 4. Só um deles espera de fato: em ~43% dos quadros, mediana de 4,6 ms (até 25 ms), e no
+  rastro a espera termina exatamente no fim do último job da wid 2 (SysMisc), que roda na instância "Little" — uma SPU
+  só, dividida com a wid 6. A wid 4 começa ~1,2 ms depois.
+- `SPURS_NSPUS=Little:2` (já existia no ps3recomp, desligado; neutro em 26/11, quando outros portões dominavam): a
+  espera cai para ~0,04 ms por quadro. Cada workload segue com a sua contenção máxima; só as duas da Little passam a
+  rodar ao mesmo tempo. Agora é padrão no `rodar` do gow3_build.py (vazio desliga).
+- A/B 8 pares: 7 de 7 pares válidos positivos (+1,08 a +3,31; média **+1,96 q/s reais**), EDGE us/job igual. Validação:
+  51 inicializações sem travar, 1.200 s (mediana 32,5), capturas de combate corretas, saves (carrega o autosave,
+  escolhe o manual, grava um novo e o reabre). Uma rodada do A/B travou no boot (13 s, label 0x51): é a família rara
+  conhecida (~1/300 no padrão); com Little:2, 1 em ~60 inicializações — a vigiar.
+- Neutros/regressivos de 05–06/12: `SPU_IB_LEAN=2` (desvios do próprio gerenciador Wws pela entrada enxuta; +0,12),
+  RenderJobs em 4 SPUs (`7:4`: o rastro de 4 s mostrava quadro 34,7 -> 28,7 ms, mas nos pares limpos −0,8 q/s),
+  sem o `5:2` (+0,06). Perfil da RenderJobs: plano.
+- Próximo: refazer o mapa do quadro com a Little em 2 SPUs (rastro + sonda das esperas do PPU) para achar o novo portão.
+
 **04/12/2026 (tarde): módulo SPU independente de posição da BatchJobList traduzido — +2,2 q/s reais (~28,3 -> ~30,5).**
 - A wid 5 (BatchJobList) rodava ~90% no interpretador SPU desde sempre. Um histograma de passos por pc exato e uma
   cópia da LS da SPU que interpretava mostraram a causa: um módulo de código de 0x5F0 bytes guardado no EBOOT, que o

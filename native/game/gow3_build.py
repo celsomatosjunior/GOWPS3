@@ -840,6 +840,14 @@ def step_rodar(args, work: Path, state: dict, progress):
     # 8 pares: +1,28 q/s reais (22,57 -> 23,85, t 10,8); 40 boots, 1200 s e saves sem falhas. (Testado como
     # 8:4,9:4,10:4,7:2,5:2: a EDGE só roda nas SPUs 0-2, então 4 e 3 dão o mesmo.)
     env.setdefault("SPURS_MAXCONT_WID", "8:3,9:3,10:3,7:2,5:2")
+    # A instância SPURS "Little" (o jogo pede 1 SPU) com 2 SPUs: nela ficam a wid 2 (SysMisc) e a wid 6
+    # (BrBDblBufWrkld), que disputavam uma SPU só. Com o --spu-pic, a cada quadro o PPU passou a esperar em giro
+    # (func_002EAFB0) um lote de jobs da wid 2 antes de publicar a ModelServerPrep (wid 4): em ~43% dos quadros,
+    # mediana de 4,6 ms, e a espera acabava exatamente no fim do último job da wid 2. Cada workload continua com a sua
+    # contenção máxima (nenhuma lista em duas SPUs); só as duas passam a rodar ao mesmo tempo. A/B 06/12, 8 pares:
+    # +1,96 q/s reais (~31 -> ~33, 7 de 7 pares válidos); 51 boots, 1200 s, capturas e saves sem falhas (1 travada
+    # de boot da família rara do label 0x51 numa rodada do A/B). Vazio desliga.
+    env.setdefault("SPURS_NSPUS", "Little:2")
     # SPURS_PM_AFFINITY=1 (cada thread de SPU num núcleo próprio) dava ~1% (us/job(60s) ~48,0 -> ~47,5), mas travava a
     # abertura às vezes (6 em 34 execuções com ela, 0 em 22 sem): fica desligada.
     # O policy module Wws reenvia o código do job a cada job (~100 mil GETs por segundo): compara só o trecho
