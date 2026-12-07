@@ -580,7 +580,9 @@ def spu_simd(args, cm: Path):
     # nas funções quentes e ~2% de us/job (05/11).
     # -DSPU_CFLT_INT: csflt/cuflt sem passar por double (exato; ligado em 13/11 com --spu-shufb-inv depois do A/B
     # no jogo de 12+12 rodadas: -1,3% us/job, e 10+10 inicializações sem travamento).
-    opts = (args.spu_opt or "-O2;-mllvm;-pre-RA-sched=list-burr;-DSPU_CFLT_INT") + ";-ffp-contract=off;-w;" + ("-mavx2;-mfma" if args.spu_simd == "avx2" else "-msse4.1")
+    # -DSPU_FCMP_HOST=1: fceq/fcgt/fcmeq/fcmgt com a comparação do host (conta com o DAZ de SPU_FTZ=1, do passo rodar; NaN
+    # do host cai na forma inteira). -DSPU_CFL_CVT=1: cflts/cfltu por cvttps2dq. Ligadas em 07/12.
+    opts = (args.spu_opt or "-O2;-mllvm;-pre-RA-sched=list-burr;-DSPU_CFLT_INT;-DSPU_FCMP_HOST=1;-DSPU_CFL_CVT=1") + ";-ffp-contract=off;-w;" + ("-mavx2;-mfma" if args.spu_simd == "avx2" else "-msse4.1")
     # --spu-float aprox: fa/fm/fma do SPU como as operações do host (SPU_FLOAT_APPROX do spu_helpers.h, como o
     # "approximate xfloat" padrão do RPCS3); exato = a emulação bit a bit (truncamento, faixa estendida).
     # SPU_LS_NODIAG: sem o teste das sondas de LS (SPU_LS_WATCH, SPU_SMC_WATCH...) em cada lqd/stqd; --spu-ls-diag
@@ -1087,7 +1089,7 @@ def main() -> int:
     ap.add_argument("--spu-ls-diag", action="store_true",
                     help="compila as sondas de LS do runtime SPU (SPU_LS_WATCH etc.) no código traduzido")
     ap.add_argument("--spu-opt", default="",
-                    help="opções de otimização das fontes SPU no lugar de -O2;-mllvm;-pre-RA-sched=list-burr;-DSPU_CFLT_INT, separadas por ;")
+                    help="opções de otimização das fontes SPU no lugar de -O2;-mllvm;-pre-RA-sched=list-burr;-DSPU_CFLT_INT;-DSPU_FCMP_HOST=1;-DSPU_CFL_CVT=1, separadas por ;")
     ap.add_argument("--spu-rz", action=argparse.BooleanOptionalAction, default=True,
                     help="float aproximado sem os limites dos resultados (SPU_AX_RZ, padrão); conta com SPU_RZ=1 no rodar. "
                          "--no-spu-rz volta aos limites (para rodar com SPU_RZ=0)")

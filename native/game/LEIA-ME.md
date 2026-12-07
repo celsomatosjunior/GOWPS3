@@ -18,12 +18,12 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 [HISTORICO.md](HISTORICO.md). A origem e a licença de cada componente de terceiros estão em
 [../docs/ORIGEM_COMPONENTES.md](../docs/ORIGEM_COMPONENTES.md).
 
-## Estado atual (04/12/2026)
+## Estado atual (07/12/2026)
 
-- **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s em
-  combate rodam sem travar. Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
+- **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s
+  rodam sem travar (parte em combate; depois o Kratos morre e o teste segue na tela de morte). Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
   continuar depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
-- **Velocidade:** ~34 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
+- **Velocidade:** ~34,5 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
   mesma cena (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
   - Ganhos de 02–03/12: DMAs das tarefas do MLAA de volta (`SPU_DMA_PROT_OK`, +3,7 q/s), RenderJobs e
     BatchJobList em até 2 SPUs (+1,3), fusão de laços SPU (+0,6), AVX2/FMA no PPU (+2,9), sementes dos desvios
@@ -36,6 +36,9 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
     `rodar`; vazio desliga): o PPU esperava um lote da wid 2 antes de publicar a `ModelServerPrep`. +1,96 q/s.
   - 06/12 (noite): VMX de ponto flutuante do PPU em SSE (ps3recomp `ppu_vmx.h`, bit a bit igual; teste
     `tests/test_vmx_fast.c`) + RenderJobs em até 3 SPUs (`7:3`): +0,86 q/s em 16 pares (cada um sozinho, ~0).
+  - 07/12: comparações e conversões de ponto flutuante do SPU pelas instruções do PC (`SPU_FCMP_HOST`, `SPU_CFL_CVT`)
+    + registradores do PPU em locais em 337 funções (lista local; antes 58): +0,61 q/s em 16 pares, medidos juntos
+    (sem a lista, só a primeira parte: +0,41, inconclusivo).
   - O gargalo agora é a cadeia serial da `ModelServerPrep` (wid 4), que segura o fim da EDGE; o PPU espera por
     ela. Dividi-la entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
 - **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
@@ -55,7 +58,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
   | Relatórios e labels do RSX dentro do lock de linha (corrige a travada do label 0x51) | `PS3_RSX_STORE_LOCK=0` |
   | PUT de SPU na FIFO com o salto-para-si da linha por último (corrige o desync da FIFO) | `SPU_PUT_HOLE_ORDER=0` |
   | Diagnóstico automático de FIFO, flag do RsxSync e travamento | `GOW3_DIAG=0` |
-  | No tradutor SPU: RZ, `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT`, rotações e gather vetoriais | — |
+  | No tradutor SPU: RZ, `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT`, `SPU_FCMP_HOST`, `SPU_CFL_CVT`, rotações e gather vetoriais | — |
   | No tradutor SPU: recarga após chamadas | `--no-spu-recarga` |
   | No tradutor SPU: folha 912f:4C48 fundida | `--sem-fundir-folha` |
   | Núcleos EDGE nativos e caminho direto do GOW3 (locais, `edge_nativo`) | — |

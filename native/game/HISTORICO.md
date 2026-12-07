@@ -268,6 +268,18 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**07/12/2026: comparações/conversões float do SPU pelo host + 337 funções PPU em locais — +0,61 q/s reais (medianas).**
+- ps3recomp (integra-17nov d25e6b7b): `SPU_FCMP_HOST=1` (fceq/fcgt/fcmeq/fcmgt por cmpps; depende do DAZ que o
+  `SPU_FTZ=1` do `rodar` liga; faixa com NaN do host cai na forma inteira) e `SPU_CFL_CVT=1` (cflts/cfltu por cvttps2dq
+  para escala 2^0..2^100). `tests/test_spu_fcmp_cvt.c`: 84 milhões de verificações, 0 falhas; 3 mutantes acusados.
+  Ligadas no gow3_build.py; `--spu-opt` sem elas desliga.
+- Sozinhas: 16 pares, medianas +0,41 (t 1,6), abaixo do critério (t >= 2,5), embora a wid 2 fique 12,3% mais rápida por
+  execução. Os registradores PPU em locais em 337 funções, sozinhos: +0,31 (8 pares, t ~1).
+- **Juntas, com o critério fixado antes: 16 pares novos, medianas +0,61 (13 de 16, t 2,74), médias +0,83 (t 5,5)**, 0
+  divergências. O ganho medido é do pacote: quem não tem a lista local de funções leva só a primeira parte.
+- Validação: combate 34,7 q/s com capturas corretas, 30 inicializações sem travar, 1.200 s sem travar (mediana 34,5;
+  ~2/3 das janelas são a tela de morte, como no teste anterior), saves (escolhe o manual, grava um novo e o reabre).
+
 **06/12/2026 (noite): VMX em SSE no PPU + RenderJobs em até 3 SPUs — +0,86 q/s reais (~33 -> ~34).**
 - Com a Little em 2 SPUs, a mesma sonda mostrou que antes de publicar a ModelServerPrep o PPU ainda espera o fim da
   RenderJobs (lote 7150D730, ~1 ms) e, às vezes, um lote da wid 2. Com a RenderJobs em 3 ou 4 SPUs ela acaba em

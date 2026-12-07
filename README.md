@@ -127,7 +127,7 @@ Quadros reais por segundo na mesma luta da fase inicial:
 Em 11/11 descobrimos que o contador antigo do renderizador *live draw* contava cada quadro duas vezes.
 Por isso, alguns registros históricos mostram ~19-20 FPS quando o valor real era próximo de 10.
 
-As medições atuais usam contadores de quadros reais. Os ~29 FPS de hoje não devem ser confundidos com
+As medições atuais usam contadores de quadros reais. Os ~34 FPS de hoje não devem ser confundidos com
 aqueles números antigos.
 
 A medição anterior do RPCS3 na cena de referência deu ~22 FPS. Essa comparação precisa ser repetida
