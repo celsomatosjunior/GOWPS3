@@ -283,8 +283,13 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
   regride (−0,8 nos pares limpos). Validação: combate 35,3 q/s com capturas corretas, 30 inicializações sem travar,
   1.200 s (mediana 34,5), saves (carrega o autosave, escolhe o manual, grava um novo e o reabre).
 - Padrão: `SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2` no `rodar`; o VMX em SSE entra pelo patch (sem chave).
-- Próximo: refazer o mapa das esperas do PPU com o padrão novo; a ModelServerPrep (~15 ms, serial) e o fim da EDGE
-  voltam a ser candidatos.
+- Mapa com o padrão novo (~34,7 q/s): a espera da RenderJobs some; a do lote da wid 2 volta (média 1,7 ms, em 44%
+  dos quadros). Nos quadros pesados (~35 ms) a EDGE ocupa as três SPUs dela o quadro inteiro e o PPU dorme esperando o
+  slot do quadro anterior. A wid 2 não pode ir para 2 SPUs: jobs vizinhos do mesmo módulo leem e regravam a mesma
+  região de 224–320 B (sonda de DMAs: 5.834 de 7.743 pares). Registradores do PPU em locais em 337 funções, sobre o
+  padrão novo: +0,31 (8 pares, t ~1), segue desligado.
+- Próximo: velocidade por job da wid 2 (dois módulos, ~50% em 5 funções de laço SIMD) e da EDGE (saturada nos quadros
+  pesados); o fim da EDGE e a ModelServerPrep (~15 ms, serial) fecham o quadro.
 
 **06/12/2026: instância SPURS "Little" em 2 SPUs por padrão — +1,96 q/s reais (~31 -> ~33).**
 - Quem segura a ModelServerPrep (wid 4): uma sonda local na espera em giro do PPU (func_002EAFB0: o mínimo dos 7
