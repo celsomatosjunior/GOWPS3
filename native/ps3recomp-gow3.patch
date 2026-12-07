@@ -2812,7 +2812,7 @@ index 97a9d17f..a5a1a3c3 100644
          ok = atomic_compare_exchange_strong_explicit(
              atom, &expected, desired,
 diff --git a/runtime/ppu/ppu_vmx.h b/runtime/ppu/ppu_vmx.h
-index 35052c67..b059c9ef 100644
+index 35052c67..e3648aed 100644
 --- a/runtime/ppu/ppu_vmx.h
 +++ b/runtime/ppu/ppu_vmx.h
 @@ -254,6 +254,44 @@ VMX_INL void vmx_vsro(VMX_D, VMX_A, VMX_B) { VMX_ARGS_PREP; int n = (b[15] >> 3)
@@ -2860,12 +2860,14 @@ index 35052c67..b059c9ef 100644
  #define VMX_FBIN(name, op, flush_in) \
  VMX_INL void name(VMX_D, VMX_A, VMX_B, uint32_t vscr) { VMX_ARGS_PREP; \
      for (int i = 0; i < 4; i++) { uint32_t x = vmx_w(a, i), y = vmx_w(b, i); \
-@@ -270,11 +308,40 @@ VMX_INL float vmx_minf(float x, float y) {
+@@ -270,11 +308,60 @@ VMX_INL float vmx_minf(float x, float y) {
      if (x == 0 && y == 0) return signbit(x) ? x : y;      /* min(-0,+0) = -0 */
      return x < y ? x : y;
  }
 -VMX_FBIN(vmx_vaddfp, vmx_f(x) + vmx_f(y), 1)
 -VMX_FBIN(vmx_vsubfp, vmx_f(x) - vmx_f(y), 1)
+-VMX_FBIN(vmx_vmaxfp, vmx_maxf(vmx_f(x), vmx_f(y)), 0)
+-VMX_FBIN(vmx_vminfp, vmx_minf(vmx_f(x), vmx_f(y)), 0)
 +VMX_FBIN(VMX__FBIN_NAME(vmx_vaddfp), vmx_f(x) + vmx_f(y), 1)
 +VMX_FBIN(VMX__FBIN_NAME(vmx_vsubfp), vmx_f(x) - vmx_f(y), 1)
 +#if defined(VMX_FAST_FP) && VMX_FAST_FP
@@ -2880,8 +2882,28 @@ index 35052c67..b059c9ef 100644
 +    vmx__st(d_, vmx__flush4(vmx__fix4(_mm_sub_ps(x, y)), vscr));
 +}
 +#endif
- VMX_FBIN(vmx_vmaxfp, vmx_maxf(vmx_f(x), vmx_f(y)), 0)
- VMX_FBIN(vmx_vminfp, vmx_minf(vmx_f(x), vmx_f(y)), 0)
++VMX_FBIN(VMX__FBIN_NAME(vmx_vmaxfp), vmx_maxf(vmx_f(x), vmx_f(y)), 0)
++VMX_FBIN(VMX__FBIN_NAME(vmx_vminfp), vmx_minf(vmx_f(x), vmx_f(y)), 0)
++#if defined(VMX_FAST_FP) && VMX_FAST_FP
++/* vmaxfp / vminfp as four-lane SSE, the same bits as the per-lane forms: maxps/minps give x>y?x:y / x<y?x:y like
++ * vmx_maxf/vmx_minf; lanes that compare equal take x&y (max: +0 over -0) or x|y (min: -0 over +0), which is x itself
++ * for any other equal pair. A NaN operand falls back to the per-lane form (A-then-B propagation). In God of War III
++ * the hottest logic function of the main PPU thread (a box-overlap scan) runs 12 of these per element. */
++VMX_INL void vmx_vmaxfp(VMX_D, VMX_A, VMX_B, uint32_t vscr) {
++    const __m128 x = vmx__ld(a_), y = vmx__ld(b_);
++    if (__builtin_expect(vmx__anynan(x, y), 0)) { vmx_vmaxfp_ref(d_, a_, b_, vscr); return; }
++    const __m128 eq = _mm_cmpeq_ps(x, y);
++    const __m128 r = _mm_or_ps(_mm_and_ps(eq, _mm_and_ps(x, y)), _mm_andnot_ps(eq, _mm_max_ps(x, y)));
++    vmx__st(d_, vmx__flush4(r, vscr));
++}
++VMX_INL void vmx_vminfp(VMX_D, VMX_A, VMX_B, uint32_t vscr) {
++    const __m128 x = vmx__ld(a_), y = vmx__ld(b_);
++    if (__builtin_expect(vmx__anynan(x, y), 0)) { vmx_vminfp_ref(d_, a_, b_, vscr); return; }
++    const __m128 eq = _mm_cmpeq_ps(x, y);
++    const __m128 r = _mm_or_ps(_mm_and_ps(eq, _mm_or_ps(x, y)), _mm_andnot_ps(eq, _mm_min_ps(x, y)));
++    vmx__st(d_, vmx__flush4(r, vscr));
++}
++#endif
  
 +#if defined(VMX_FAST_FP) && VMX_FAST_FP
 +/* d = a*c + b with one rounding (vfmadd); vnmsubfp d = -(a*c - b): the sign flipped after the fused subtract, so
@@ -2903,7 +2925,7 @@ index 35052c67..b059c9ef 100644
  VMX_INL void vmx_vmaddfp(VMX_D, VMX_A, VMX_B, VMX_C, uint32_t vscr) { VMX_ARGS_PREP; const uint8_t* c = (const uint8_t*)c_;
      for (int i = 0; i < 4; i++) {
          float x = vmx_f(vmx_flush(vmx_w(a, i), vscr)), y = vmx_f(vmx_flush(vmx_w(b, i), vscr)),
-@@ -285,6 +352,10 @@ VMX_INL void vmx_vnmsubfp(VMX_D, VMX_A, VMX_B, VMX_C, uint32_t vscr) { VMX_ARGS_
+@@ -285,14 +372,33 @@ VMX_INL void vmx_vnmsubfp(VMX_D, VMX_A, VMX_B, VMX_C, uint32_t vscr) { VMX_ARGS_
          float x = vmx_f(vmx_flush(vmx_w(a, i), vscr)), y = vmx_f(vmx_flush(vmx_w(b, i), vscr)),
                z = vmx_f(vmx_flush(vmx_w(c, i), vscr));
          vmx_sw(r, i, vmx_flush(vmx_fix(vmx_u(-fmaf(x, z, -y))), vscr)); } VMX_OUT; }
@@ -2914,6 +2936,74 @@ index 35052c67..b059c9ef 100644
  
  #define VMX_FUN(name, expr, flush_in, nanmode) \
  VMX_INL void name(VMX_D, VMX_B, uint32_t vscr) { const uint8_t* b = (const uint8_t*)b_; uint8_t r[16]; \
+     for (int i = 0; i < 4; i++) { uint32_t y = vmx_w(b, i); if (flush_in) y = vmx_flush(y, vscr); \
+         float f = vmx_f(y); uint32_t z = vmx_u(expr); \
+         vmx_sw(r, i, nanmode == 2 ? vmx_flush(vmx_vnan1(z, y), vscr) : vmx_fix(z)); } VMX_OUT; }
+-VMX_FUN(vmx_vrefp, 1.0f / f, 1, 2)
+-VMX_FUN(vmx_vrsqrtefp, 1.0f / sqrtf(f), 1, 2)
++VMX_FUN(VMX__FBIN_NAME(vmx_vrefp), 1.0f / f, 1, 2)
++VMX_FUN(VMX__FBIN_NAME(vmx_vrsqrtefp), 1.0f / sqrtf(f), 1, 2)
++#if defined(VMX_FAST_FP) && VMX_FAST_FP
++/* vrefp / vrsqrtefp as four-lane SSE: divps / sqrtps round like the scalar 1.0f / f and sqrtf (the same exact
++ * results, not the rcpps estimates); NJ flushes in and out as above, a NaN result (sqrt of a negative) is the default
++ * QNaN, and a NaN operand falls back to the per-lane form (the quieted operand). */
++VMX_INL void vmx_vrefp(VMX_D, VMX_B, uint32_t vscr) {
++    const __m128 x = vmx__flush4(vmx__ld(b_), vscr);
++    if (__builtin_expect(vmx__anynan(x, x), 0)) { vmx_vrefp_ref(d_, b_, vscr); return; }
++    vmx__st(d_, vmx__flush4(vmx__fix4(_mm_div_ps(_mm_set1_ps(1.0f), x)), vscr));
++}
++VMX_INL void vmx_vrsqrtefp(VMX_D, VMX_B, uint32_t vscr) {
++    const __m128 x = vmx__flush4(vmx__ld(b_), vscr);
++    if (__builtin_expect(vmx__anynan(x, x), 0)) { vmx_vrsqrtefp_ref(d_, b_, vscr); return; }
++    vmx__st(d_, vmx__flush4(vmx__fix4(_mm_div_ps(_mm_set1_ps(1.0f), _mm_sqrt_ps(x))), vscr));
++}
++#endif
+ VMX_FUN(vmx_vexptefp, exp2f(f), 0, 1)
+ VMX_FUN(vmx_vlogefp, log2f(f), 0, 1)
+ VMX_FUN(vmx_vrfin, nearbyintf(f), 0, 2)      /* host default rounding: to nearest even */
+@@ -303,8 +409,16 @@ VMX_FUN(vmx_vrfim, floorf(f), 1, 2)
+ /* int <-> float with a 2^uimm scale */
+ VMX_INL void vmx_vcfux(VMX_D, VMX_B, unsigned uimm) { const uint8_t* b = (const uint8_t*)b_; uint8_t r[16];
+     for (int i = 0; i < 4; i++) vmx_sw(r, i, vmx_u(ldexpf((float)vmx_w(b, i), -(int)uimm))); VMX_OUT; }
+-VMX_INL void vmx_vcfsx(VMX_D, VMX_B, unsigned uimm) { const uint8_t* b = (const uint8_t*)b_; uint8_t r[16];
++VMX_INL void VMX__FBIN_NAME(vmx_vcfsx)(VMX_D, VMX_B, unsigned uimm) { const uint8_t* b = (const uint8_t*)b_; uint8_t r[16];
+     for (int i = 0; i < 4; i++) vmx_sw(r, i, vmx_u(ldexpf((float)(int32_t)vmx_w(b, i), -(int)uimm))); VMX_OUT; }
++#if defined(VMX_FAST_FP) && VMX_FAST_FP
++/* vcfsx as cvtdq2ps (rounds to nearest like the (float) cast) times 2^-uimm, exact: a nonzero int is at least 1, so
++ * the scaled value stays normal for any uimm 0..31 -- the per-lane form called ldexpf on every lane */
++VMX_INL void vmx_vcfsx(VMX_D, VMX_B, unsigned uimm) {
++    const __m128 s = _mm_castsi128_ps(_mm_set1_epi32((int)((127u - (uimm & 31u)) << 23)));
++    vmx__st(d_, _mm_mul_ps(_mm_cvtepi32_ps(_mm_castps_si128(vmx__ld(b_))), s));
++}
++#endif
+ VMX_INL void vmx_vctsxs(VMX_D, VMX_B, unsigned uimm, uint32_t* vscr) { const uint8_t* b = (const uint8_t*)b_; uint8_t r[16];
+     for (int i = 0; i < 4; i++) { float f = vmx_f(vmx_w(b, i)) * ldexpf(1.0f, (int)uimm); int32_t v;
+         if (f != f) v = 0;
+@@ -337,9 +451,21 @@ VMX_CMP(vmx_vcmpgtuw, 4, vmx_w, vmx_sw64, x > y)
+ VMX_CMP(vmx_vcmpgtsb, 16, vmx_b, vmx_sb64, (int8_t)x > (int8_t)y)
+ VMX_CMP(vmx_vcmpgtsh, 8, vmx_h, vmx_sh64, (int16_t)x > (int16_t)y)
+ VMX_CMP(vmx_vcmpgtsw, 4, vmx_w, vmx_sw64, (int32_t)x > (int32_t)y)
+-VMX_CMP(vmx_vcmpeqfp, 4, vmx_w, vmx_sw64, vmx_f((uint32_t)x) == vmx_f((uint32_t)y))
+-VMX_CMP(vmx_vcmpgefp, 4, vmx_w, vmx_sw64, vmx_f((uint32_t)x) >= vmx_f((uint32_t)y))
+-VMX_CMP(vmx_vcmpgtfp, 4, vmx_w, vmx_sw64, vmx_f((uint32_t)x) > vmx_f((uint32_t)y))
++VMX_CMP(VMX__FBIN_NAME(vmx_vcmpeqfp), 4, vmx_w, vmx_sw64, vmx_f((uint32_t)x) == vmx_f((uint32_t)y))
++VMX_CMP(VMX__FBIN_NAME(vmx_vcmpgefp), 4, vmx_w, vmx_sw64, vmx_f((uint32_t)x) >= vmx_f((uint32_t)y))
++VMX_CMP(VMX__FBIN_NAME(vmx_vcmpgtfp), 4, vmx_w, vmx_sw64, vmx_f((uint32_t)x) > vmx_f((uint32_t)y))
++#if defined(VMX_FAST_FP) && VMX_FAST_FP
++/* float compares as four-lane SSE: ordered predicates (false on NaN) like the C ones above; the all-ones / zero
++ * lanes are the same in either byte order, so the mask is stored as is. CR6 nibble: [all, 0, none, 0]. */
++#define VMX__FCMP(name, pred) \
++VMX_INL uint32_t name(VMX_D, VMX_A, VMX_B) { \
++    const __m128 m = pred(vmx__ld(a_), vmx__ld(b_)); _mm_storeu_ps((float*)d_, m); \
++    const int k = _mm_movemask_ps(m); return (uint32_t)((k == 15) << 3 | (k == 0) << 1); }
++VMX__FCMP(vmx_vcmpeqfp, _mm_cmpeq_ps)
++VMX__FCMP(vmx_vcmpgefp, _mm_cmpge_ps)
++VMX__FCMP(vmx_vcmpgtfp, _mm_cmpgt_ps)
++#undef VMX__FCMP
++#endif
+ /* vcmpbfp: bit 31 = !(a <= b), bit 30 = !(a >= -b); CR6 EQ = every lane in bounds */
+ VMX_INL uint32_t vmx_vcmpbfp(VMX_D, VMX_A, VMX_B) { VMX_ARGS_PREP; int inb = 1;
+     for (int i = 0; i < 4; i++) { float x = vmx_f(vmx_w(a, i)), y = vmx_f(vmx_w(b, i));
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
 index 5fc50208..b01e1219 100644
 --- a/runtime/spu/spu_channels.c
@@ -7520,6 +7610,95 @@ index f1f3243b..74d19a3c 100644
  
      printf("\n[boot] dispatching entry OPD 0x%08X (stack top 0x%08X)\n\n",
             entry, STACK_TOP);
+diff --git a/tests/test_vmx_fast.c b/tests/test_vmx_fast.c
+new file mode 100644
+index 00000000..4c8c3465
+--- /dev/null
++++ b/tests/test_vmx_fast.c
+@@ -0,0 +1,83 @@
++/* test_vmx_fast: the four-lane VMX_FAST_FP forms (vmaxfp, vminfp, vcmpeqfp/gefp/gtfp, vrefp, vrsqrtefp, vcfsx) against the per-lane reference forms, bit for bit.
++ * Build with FMA3/SSSE3 so VMX_FAST_FP is on, e.g. clang -O2 -mavx2 -mfma tests/test_vmx_fast.c
++ * Operands: special values (+-0, +-denormals, +-Inf, quiet/signalling NaNs with payloads, +-1, max/min normal)
++ * crossed lane by lane, plus random bit patterns and random equal pairs; VSCR with and without NJ. */
++#include "../runtime/ppu/ppu_vmx.h"
++#include <stdio.h>
++#include <stdlib.h>
++
++#if !(defined(VMX_FAST_FP) && VMX_FAST_FP)
++#error "build with -mavx2 -mfma (VMX_FAST_FP)"
++#endif
++
++static uint64_t rs = 0x9E3779B97F4A7C15ull;
++static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (uint32_t)rs; }
++
++static const uint32_t spec[] = {
++    0x00000000u, 0x80000000u, 0x00000001u, 0x80000001u, 0x007FFFFFu, 0x807FFFFFu, 0x00400000u,
++    0x7F800000u, 0xFF800000u, 0x7FC00000u, 0xFFC00000u, 0x7F800001u, 0x7FA12345u, 0xFFF00001u,
++    0x3F800000u, 0xBF800000u, 0x7F7FFFFFu, 0xFF7FFFFFu, 0x00800000u, 0x80800000u, 0x40490FDBu, 0xC0490FDBu,
++};
++#define NSPEC (int)(sizeof spec / sizeof spec[0])
++
++static void put(uint8_t* v, int i, uint32_t x) { vmx_sw(v, i, x); }
++
++static long fails = 0, checks = 0;
++
++static void one(const uint8_t* a, const uint8_t* b, uint32_t vscr) {
++    uint8_t r1[16], r2[16];
++#define BIN(f) f(r1, a, b, vscr); f##_ref(r2, a, b, vscr); checks++; \
++    if (memcmp(r1, r2, 16)) { if (fails++ < 10) printf("FAIL %s a0=%08X b0=%08X\n", #f, vmx_w(a, 0), vmx_w(b, 0)); }
++    BIN(vmx_vmaxfp) BIN(vmx_vminfp)
++#undef BIN
++#define CMP(f) { uint32_t c1 = f(r1, a, b), c2 = f##_ref(r2, a, b); checks++; \
++    if (c1 != c2 || memcmp(r1, r2, 16)) { if (fails++ < 10) printf("FAIL %s a0=%08X b0=%08X cr %X/%X\n", #f, vmx_w(a, 0), vmx_w(b, 0), c1, c2); } }
++    CMP(vmx_vcmpeqfp) CMP(vmx_vcmpgefp) CMP(vmx_vcmpgtfp)
++#undef CMP
++#define UN(f, src) f(r1, src, vscr); f##_ref(r2, src, vscr); checks++; \
++    if (memcmp(r1, r2, 16)) { if (fails++ < 10) printf("FAIL %s b0=%08X\n", #f, vmx_w(src, 0)); }
++    UN(vmx_vrefp, a) UN(vmx_vrsqrtefp, a) UN(vmx_vrefp, b) UN(vmx_vrsqrtefp, b)
++#undef UN
++    for (unsigned u = 0; u < 32; u += (vscr ? 1 : 7)) {
++        vmx_vcfsx(r1, a, u); vmx_vcfsx_ref(r2, a, u); checks++;
++        if (memcmp(r1, r2, 16)) { if (fails++ < 10) printf("FAIL vcfsx a0=%08X u=%u\n", vmx_w(a, 0), u); }
++    }
++}
++
++int main(void) {
++    uint8_t a[16], b[16];
++    const uint32_t vscrs[2] = { 0, VMX_NJ };
++    for (int s = 0; s < 2; s++) {
++        /* every special pair in every lane, the other lanes rotating through the list */
++        for (int i = 0; i < NSPEC; i++)
++            for (int j = 0; j < NSPEC; j++)
++                for (int l = 0; l < 4; l++) {
++                    for (int k = 0; k < 4; k++) { put(a, k, spec[(i + k) % NSPEC]); put(b, k, spec[(j + 3 * k) % NSPEC]); }
++                    put(a, l, spec[i]); put(b, l, spec[j]);
++                    one(a, b, vscrs[s]);
++                }
++        /* all-lanes-equal splats (the CR6 all/none cases) */
++        for (int i = 0; i < NSPEC; i++)
++            for (int j = 0; j < NSPEC; j++) {
++                for (int k = 0; k < 4; k++) { put(a, k, spec[i]); put(b, k, spec[j]); }
++                one(a, b, vscrs[s]);
++            }
++        /* random bits, random pairs that are equal or differ only in sign, small-exponent values */
++        for (int n = 0; n < 2000000; n++) {
++            for (int k = 0; k < 4; k++) {
++                uint32_t x = rnd(), y = rnd();
++                switch (rnd() & 7) {
++                case 0: y = x; break;
++                case 1: y = x ^ 0x80000000u; break;
++                case 2: x &= 0x80FFFFFFu; y &= 0x80FFFFFFu; break;   /* denormal / tiny */
++                case 3: y = x + (rnd() & 3) - 1; break;
++                default: break;
++                }
++                put(a, k, x); put(b, k, y);
++            }
++            one(a, b, vscrs[s]);
++        }
++    }
++    printf("test_vmx_fast: %ld checks, %ld failures\n", checks, fails);
++    return fails ? 1 : 0;
++}
 diff --git a/tools/build_spu_workloads.py b/tools/build_spu_workloads.py
 index 2eef378b..5b7d4c00 100644
 --- a/tools/build_spu_workloads.py

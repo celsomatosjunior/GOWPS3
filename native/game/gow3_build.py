@@ -839,7 +839,12 @@ def step_rodar(args, work: Path, state: dict, progress):
     # sozinha numa SPU (~22 ms) virou o portão da EDGE (junção 0x649EEC); em 2 SPUs ela termina em ~12 ms. A/B 02/12,
     # 8 pares: +1,28 q/s reais (22,57 -> 23,85, t 10,8); 40 boots, 1200 s e saves sem falhas. (Testado como
     # 8:4,9:4,10:4,7:2,5:2: a EDGE só roda nas SPUs 0-2, então 4 e 3 dão o mesmo.)
-    env.setdefault("SPURS_MAXCONT_WID", "8:3,9:3,10:3,7:2,5:2")
+    # 06/12: RenderJobs em até 3 SPUs (7:3). Sozinho é neutro (8 pares, 0,00): o fim dela, a lógica do PPU no começo
+    # do quadro e um lote da wid 2 convergem em ~9-10 ms antes de o PPU publicar a ModelServerPrep. Junto com o VMX
+    # em SSE do ps3recomp (vmaxfp/vminfp/vcmp*fp/vrefp/vrsqrtefp/vcfsx, que encurta a lógica do PPU): 16 pares +0,86
+    # q/s reais (13 de 16, t ~3,4); 30 boots, 1200 s, capturas e saves sem falhas. 7:4 regride (-0,8): a R ocupa as
+    # SPUs 0-2 no começo do quadro.
+    env.setdefault("SPURS_MAXCONT_WID", "8:3,9:3,10:3,7:3,5:2")
     # A instância SPURS "Little" (o jogo pede 1 SPU) com 2 SPUs: nela ficam a wid 2 (SysMisc) e a wid 6
     # (BrBDblBufWrkld), que disputavam uma SPU só. Com o --spu-pic, a cada quadro o PPU passou a esperar em giro
     # (func_002EAFB0) um lote de jobs da wid 2 antes de publicar a ModelServerPrep (wid 4): em ~43% dos quadros,

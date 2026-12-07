@@ -23,7 +23,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 - **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s em
   combate rodam sem travar. Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
   continuar depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
-- **Velocidade:** ~33 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
+- **Velocidade:** ~34 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
   mesma cena (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
   - Ganhos de 02–03/12: DMAs das tarefas do MLAA de volta (`SPU_DMA_PROT_OK`, +3,7 q/s), RenderJobs e
     BatchJobList em até 2 SPUs (+1,3), fusão de laços SPU (+0,6), AVX2/FMA no PPU (+2,9), sementes dos desvios
@@ -34,6 +34,8 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
     laços; sem ela o build não gera o `spu_pic.c` e o jogo roda como antes.
   - 06/12: a instância SPURS "Little" (wid 2 SysMisc e wid 6) com 2 SPUs (`SPURS_NSPUS=Little:2`, padrão no
     `rodar`; vazio desliga): o PPU esperava um lote da wid 2 antes de publicar a `ModelServerPrep`. +1,96 q/s.
+  - 06/12 (noite): VMX de ponto flutuante do PPU em SSE (ps3recomp `ppu_vmx.h`, bit a bit igual; teste
+    `tests/test_vmx_fast.c`) + RenderJobs em até 3 SPUs (`7:3`): +0,86 q/s em 16 pares (cada um sozinho, ~0).
   - O gargalo agora é a cadeia serial da `ModelServerPrep` (wid 4), que segura o fim da EDGE; o PPU espera por
     ela. Dividi-la entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
 - **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
@@ -45,7 +47,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
   | Executor Wws próprio nas listas EDGE | `GOW3_WWS_EXEC=0` |
   | GETs do módulo EDGE sem o caminho do canal | `GOW3_WWS_ATALHO=0` |
   | Módulo SPU independente de posição traduzido (com `--spu-pic`) | `SPU_PIC=0` (`SPU_PIC=2` = sombra) |
-  | Listas EDGE em até 3 SPUs, RenderJobs e BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:2,5:2`, passado pelo `gow3_build.py rodar`) | valor vazio |
+  | Listas EDGE e RenderJobs em até 3 SPUs, BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2`, passado pelo `gow3_build.py rodar`) | valor vazio |
   | Instância SPURS "Little" com 2 SPUs (`SPURS_NSPUS=Little:2`, passado pelo `gow3_build.py rodar`) | valor vazio |
   | DMA de SPU em página protegida pelo RSX, mas existente (MLAA) | `SPU_DMA_PROT_OK=0` |
   | Entrada enxuta do desvio indireto nos jobs SPU | `SPU_IB_LEAN=0` |

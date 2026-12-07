@@ -268,6 +268,24 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**06/12/2026 (noite): VMX em SSE no PPU + RenderJobs em até 3 SPUs — +0,86 q/s reais (~33 -> ~34).**
+- Com a Little em 2 SPUs, a mesma sonda mostrou que antes de publicar a ModelServerPrep o PPU ainda espera o fim da
+  RenderJobs (lote 7150D730, ~1 ms) e, às vezes, um lote da wid 2. Com a RenderJobs em 3 ou 4 SPUs ela acaba em
+  6,5/5,2 ms (era 9,6), mas a ModelServerPrep não começa antes: o PPU só chega às esperas em ~8–9,5 ms, ocupado com a
+  lógica do jogo. Os três elos convergem; acelerar um só troca de portão.
+- ps3recomp `ppu_vmx.h` (integra-17nov 9df076ee, ramo vmx-sse de 05/12): vmaxfp/vminfp (maxps/minps com a regra de ±0
+  das lanes iguais), vcmpeqfp/gefp/gtfp (com CR6 por movemask), vrefp/vrsqrtefp (divps/sqrtps, os mesmos bits de
+  1.0f/f e sqrtf) e vcfsx (cvtdq2ps × 2^-uimm) em quatro lanes de uma vez; NaN cai na forma por lane. Teste novo
+  `tests/test_vmx_fast.c`: 110 milhões de verificações, 0 falhas; um mutante é acusado. A função mais quente da lógica
+  do PPU (00247E5C, varredura de sobreposição de caixas) ficou ~2x mais rápida.
+- A/B (todos com a Little em 2 SPUs, máquina limpa): VMX sozinho +0,40 (8 pares, t ~1); 7:3 sozinho 0,00 (8 pares);
+  **os dois juntos +0,82 e +0,91 em duas baterias de 8 pares: +0,86 q/s, 13 de 16, t ~3,4**, 0 divergências. 7:4
+  regride (−0,8 nos pares limpos). Validação: combate 35,3 q/s com capturas corretas, 30 inicializações sem travar,
+  1.200 s (mediana 34,5), saves (carrega o autosave, escolhe o manual, grava um novo e o reabre).
+- Padrão: `SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2` no `rodar`; o VMX em SSE entra pelo patch (sem chave).
+- Próximo: refazer o mapa das esperas do PPU com o padrão novo; a ModelServerPrep (~15 ms, serial) e o fim da EDGE
+  voltam a ser candidatos.
+
 **06/12/2026: instância SPURS "Little" em 2 SPUs por padrão — +1,96 q/s reais (~31 -> ~33).**
 - Quem segura a ModelServerPrep (wid 4): uma sonda local na espera em giro do PPU (func_002EAFB0: o mínimo dos 7
   contadores de progresso de um lote de jobs comparado a um alvo) mostrou, por quadro, a ordem dos lotes que o PPU

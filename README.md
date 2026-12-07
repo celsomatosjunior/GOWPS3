@@ -93,7 +93,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 | Gameplay | ◐ Combate na fase inicial, contra Poseidon |
 | Controles | ✔ Entrada de controle funcionando nos testes |
 | Saves | ✔ Carregar, salvar manualmente, continuar depois de morrer e reabrir um save conferidos |
-| Desempenho | ◐ Cerca de **33 quadros reais por segundo** na cena de referência (~19 em 01/12) |
+| Desempenho | ◐ Cerca de **34 quadros reais por segundo** na cena de referência (~19 em 01/12) |
 | Estabilidade | ◐ Baterias de inicialização e execuções de 20 minutos sem travar; casos raros em observação |
 | Campanha completa | ○ Ainda não validada de ponta a ponta |
 | Instalação para terceiros | ○ Ainda depende de tornar reproduzíveis etapas e dados gerados localmente |
@@ -120,6 +120,7 @@ Quadros reais por segundo na mesma luta da fase inicial:
 | 03/12/2026 | ~28,9 | entrada enxuta do desvio indireto nos jobs SPU |
 | 04/12/2026 | ~31 | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
 | 06/12/2026 | ~33 | a instância SPURS secundária ("Little") com dois SPUs em vez de um |
+| 06/12/2026 | ~34 | operações vetoriais de ponto flutuante do PPU em SSE + RenderJobs em até três SPUs |
 
 ### Sobre os números de FPS
 
@@ -176,7 +177,10 @@ Em 06/12, uma sonda na espera do processador principal mostrou o que o segurava 
 `ModelServerPrep`: um lote de jobs da instância SPURS secundária ("Little"), que o jogo cria com um SPU só,
 dividido entre duas listas. Com dois SPUs nessa instância (cada lista continua num SPU por vez) a espera some
 e o jogo foi de ~31 para **~33 FPS reais** (+1,96 em pares alternados, 7 de 7), com 51 inicializações,
-20 minutos, imagem e saves conferidos.
+20 minutos, imagem e saves conferidos. Na mesma noite, com essa espera fora do caminho, três elos passaram a
+chegar juntos (a lógica do processador principal, a `RenderJobs` e esse lote): operações vetoriais de ponto
+flutuante do PPU feitas quatro de uma vez em SSE, com resultado bit a bit igual, mais a `RenderJobs` em até três
+SPUs, levaram a **~34 FPS reais** (+0,86 em 16 pares; cada uma sozinha não movia o quadro).
 
 A tentativa de dividir a `ModelServerPrep` entre dois SPUs chegou a 32 FPS, mas deixou a imagem
 errada, porque cada job dessa lista depende do anterior. Foi descartada.
