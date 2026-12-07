@@ -153,9 +153,9 @@ e não percebe uma ponte velha.
    executor com 0 divergências.
 
    **PGO do runtime (opcional, ~+1,1 q/s reais):** compile com `--runtime-pgo gerar`, rode ~310 s jogando a fase com
-   `GOW3_PGO=170,290` e `LLVM_PROFILE_FILE=<trabalho>\pgo_rtt-%p.profraw`, junte com
-   `llvm-profdata merge -o <trabalho>\pgo_rtt.profdata <trabalho>\pgo_rt\*.profraw` e recompile com
-   `--runtime-pgo <trabalho>\pgo_rtt.profdata`.
+   `GOW3_PGO=170,290` e `LLVM_PROFILE_FILE=<trabalho>\pgo_rt\rt-%p.profraw`, junte com
+   `llvm-profdata merge -o <trabalho>\pgo_rt\rt.profdata <trabalho>\pgo_rt\*.profraw` e recompile com
+   `--runtime-pgo <trabalho>\pgo_rt\rt.profdata`.
 
    **Ciclos (opcional, ~+0,6 q/s reais):** o passo `ciclos` (precisa de `--ppu-reg-locais`/`--spu-jobs`, como o
    build normal) instrumenta os saltos entre as funções dos módulos de job, compila, roda o jogo e grava
