@@ -644,6 +644,22 @@ def spu_simd(args, cm: Path):
                       "set_property(SOURCE ${RECOMP_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "
                       f'"{ppu}" "-Wno-profile-instr-unprofiled" "-Wno-profile-instr-out-of-date")\n'
                       + extra, encoding="utf-8")
+    # --runtime-pgo: o mesmo para a biblioteca do runtime (DMA, lock de linha, despacho SPU): os testes das sondas
+    # desligadas saem do caminho quente.
+    if args.runtime_pgo:
+        ger = args.runtime_pgo == "gerar"
+        rtf = "-fprofile-instr-generate" if ger else f"-fprofile-instr-use={Path(args.runtime_pgo).as_posix()}"
+        extra = ""
+        if ger:
+            cl = shutil.which("clang-cl", path=(vs_environment() or {}).get("PATH")) or shutil.which("clang-cl")
+            rt = Path(cl or ".").resolve().parent.parent / "lib" / "clang"
+            libs = sorted(rt.glob("*/lib/windows/clang_rt.profile-x86_64.lib")) if rt.is_dir() else []
+            if not libs:
+                raise StepError("clang_rt.profile-x86_64.lib não encontrada ao lado do clang-cl (--runtime-pgo gerar)")
+            extra = f'target_link_libraries(${{PROJECT_NAME}} PRIVATE "{libs[-1].as_posix()}")\n'
+        cm.write_text(cm.read_text(encoding="utf-8") + "\n# GOW3: PGO do runtime\n"
+                      f'target_compile_options(ps3recomp_runtime PRIVATE "{rtf}" "-Wno-profile-instr-unprofiled" '
+                      '"-Wno-profile-instr-out-of-date")\n' + extra, encoding="utf-8")
 
 
 def use_gow3_rsx(proj: Path, cm: Path):
@@ -1155,6 +1171,8 @@ def main() -> int:
                     help="(padrão desde 03/12; mantido por compatibilidade) código PPU traduzido com -mavx2 -mfma")
     ap.add_argument("--sem-ppu-avx2", action="store_true",
                     help="código PPU traduzido sem -mavx2 -mfma (sem o caminho rápido de float do VMX)")
+    ap.add_argument("--runtime-pgo", default="",
+                    help="PGO da biblioteca do runtime: 'gerar' instrumenta; um arquivo .profdata compila com o perfil")
     ap.add_argument("--ppu-pgo", default="",
                     help="PGO do código PPU traduzido: 'gerar' instrumenta; um arquivo .profdata compila com o perfil")
     ap.add_argument("--spu-simd", choices=["avx2", "sse41"], default="avx2",

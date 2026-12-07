@@ -93,7 +93,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 | Gameplay | ◐ Combate na fase inicial, contra Poseidon |
 | Controles | ✔ Entrada de controle funcionando nos testes |
 | Saves | ✔ Carregar, salvar manualmente, continuar depois de morrer e reabrir um save conferidos |
-| Desempenho | ◐ Cerca de **34 quadros reais por segundo** na cena de referência (~19 em 01/12) |
+| Desempenho | ◐ Cerca de **35 quadros reais por segundo** na cena de referência (~19 em 01/12) |
 | Estabilidade | ◐ Baterias de inicialização e execuções de 20 minutos sem travar; casos raros em observação |
 | Campanha completa | ○ Ainda não validada de ponta a ponta |
 | Instalação para terceiros | ○ Ainda depende de tornar reproduzíveis etapas e dados gerados localmente |
@@ -127,7 +127,7 @@ Quadros reais por segundo na mesma luta da fase inicial:
 Em 11/11 descobrimos que o contador antigo do renderizador *live draw* contava cada quadro duas vezes.
 Por isso, alguns registros históricos mostram ~19-20 FPS quando o valor real era próximo de 10.
 
-As medições atuais usam contadores de quadros reais. Os ~34 FPS de hoje não devem ser confundidos com
+As medições atuais usam contadores de quadros reais. Os ~35 FPS de hoje não devem ser confundidos com
 aqueles números antigos.
 
 A medição anterior do RPCS3 na cena de referência deu ~22 FPS. Essa comparação precisa ser repetida

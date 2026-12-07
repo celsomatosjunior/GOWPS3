@@ -23,7 +23,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 - **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s
   rodam sem travar (parte em combate; depois o Kratos morre e o teste segue na tela de morte). Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
   continuar depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
-- **Velocidade:** ~34,5 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
+- **Velocidade:** ~35,5 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
   mesma cena (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
   - Ganhos de 02–03/12: DMAs das tarefas do MLAA de volta (`SPU_DMA_PROT_OK`, +3,7 q/s), RenderJobs e
     BatchJobList em até 2 SPUs (+1,3), fusão de laços SPU (+0,6), AVX2/FMA no PPU (+2,9), sementes dos desvios
@@ -39,6 +39,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
   - 07/12: comparações e conversões de ponto flutuante do SPU pelas instruções do PC (`SPU_FCMP_HOST`, `SPU_CFL_CVT`)
     + registradores do PPU em locais em 337 funções (lista local; antes 58): +0,61 q/s em 16 pares, medidos juntos
     (sem a lista, só a primeira parte: +0,41, inconclusivo).
+  - 07/12 (tarde): PGO do runtime (`--runtime-pgo`, opcional; o perfil é local): +1,11 q/s em 16 pares.
   - O gargalo agora é a cadeia serial da `ModelServerPrep` (wid 4), que segura o fim da EDGE; o PPU espera por
     ela. Dividi-la entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
 - **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
@@ -62,6 +63,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
   | No tradutor SPU: recarga após chamadas | `--no-spu-recarga` |
   | No tradutor SPU: folha 912f:4C48 fundida | `--sem-fundir-folha` |
   | Núcleos EDGE nativos e caminho direto do GOW3 (locais, `edge_nativo`) | — |
+  | PGO do runtime (perfil local) | sem `--runtime-pgo` |
   | Registradores do PPU em variáveis locais (lista local de funções) | sem `--ppu-reg-locais` |
 
 - **Versão funcional:** o ramo `native-recomp`. O ps3recomp de trabalho é o ramo local `integra-17nov`; o
@@ -149,6 +151,11 @@ e não percebe uma ponte velha.
    ```
    Teste de 02/12 (sementes do passo anterior, cabeçalho gerado do zero, sem os ganchos da EDGE): 18,97 q/s reais,
    executor com 0 divergências.
+
+   **PGO do runtime (opcional, ~+1,1 q/s reais):** compile com `--runtime-pgo gerar`, rode ~310 s jogando a fase com
+   `GOW3_PGO=170,290` e `LLVM_PROFILE_FILE=<trabalho>\pgo_rtt-%p.profraw`, junte com
+   `llvm-profdata merge -o <trabalho>\pgo_rtt.profdata <trabalho>\pgo_rt\*.profraw` e recompile com
+   `--runtime-pgo <trabalho>\pgo_rtt.profdata`.
 
    **Ciclos (opcional, ~+0,6 q/s reais):** o passo `ciclos` (precisa de `--ppu-reg-locais`/`--spu-jobs`, como o
    build normal) instrumenta os saltos entre as funções dos módulos de job, compila, roda o jogo e grava

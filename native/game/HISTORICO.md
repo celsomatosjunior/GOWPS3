@@ -268,6 +268,18 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**07/12/2026 (tarde): PGO do runtime — +1,11 q/s reais (medianas).**
+- O PGO só tinha sido feito no código traduzido. A biblioteca do runtime (DMA, lock de linha, despacho SPU; ~25% da
+  wid 4) tem centenas de testes de sondas desligadas no caminho quente. `--runtime-pgo gerar` instrumenta,
+  `--runtime-pgo <.profdata>` compila com o perfil (combate, 170–290 s; local). Sem mudança no código do runtime.
+- **16 pares, critério fixado antes: medianas +1,11 (14 de 16, t 4,0), médias +1,19 (t 6,9)**, 0 divergências. Por
+  execução: wid 3 −9,9%, wid 4 −6,1%, wid 7 −5,9%, EDGE −4%, wid 2 +1,0%.
+- Validação: combate 35,7 q/s, 30 inicializações sem travar, 1.200 s (mediana 36,6; a maior parte na tela de morte),
+  saves (escolhe o manual, grava um novo e o reabre).
+- Imagem: duas capturas pareciam erradas (sombra de borda reta no chão; tela quase preta). Capturas a cada 5 s da
+  versão anterior mostram a mesma sombra, e capturas de novembro o mesmo escurecimento (transição de morte): nenhuma
+  vem destas mudanças. Se a sombra reta é do jogo ou um defeito antigo do port, falta comparar com o RPCS3.
+
 **07/12/2026: comparações/conversões float do SPU pelo host + 337 funções PPU em locais — +0,61 q/s reais (medianas).**
 - ps3recomp (integra-17nov d25e6b7b): `SPU_FCMP_HOST=1` (fceq/fcgt/fcmeq/fcmgt por cmpps; depende do DAZ que o
   `SPU_FTZ=1` do `rodar` liga; faixa com NaN do host cai na forma inteira) e `SPU_CFL_CVT=1` (cflts/cfltu por cvttps2dq
