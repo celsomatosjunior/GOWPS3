@@ -18,7 +18,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 [HISTORICO.md](HISTORICO.md). A origem e a licença de cada componente de terceiros estão em
 [../docs/ORIGEM_COMPONENTES.md](../docs/ORIGEM_COMPONENTES.md).
 
-## Estado atual (07/12/2026)
+## Estado atual (08/12/2026)
 
 - **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s
   rodam sem travar (parte em combate; depois o Kratos morre e o teste segue na tela de morte). Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
@@ -40,8 +40,8 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
     + registradores do PPU em locais em 337 funções (lista local; antes 58): +0,61 q/s em 16 pares, medidos juntos
     (sem a lista, só a primeira parte: +0,41, inconclusivo).
   - 07/12 (tarde): PGO do runtime (`--runtime-pgo`, opcional; o perfil é local): +1,11 q/s em 16 pares.
-  - O gargalo agora é a cadeia serial da `ModelServerPrep` (wid 4), que segura o fim da EDGE; o PPU espera por
-    ela. Dividi-la entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
+  - Teste de sensibilidade de 07/12 (cada lista desacelerada de propósito, 3 rodadas): a EDGE é a que mais pesa no
+    quadro, seguida da cadeia serial da `ModelServerPrep` (wid 4). Dividir a wid 4 entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
 - **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
 - **Ligado por padrão:**
 

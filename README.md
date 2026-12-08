@@ -82,7 +82,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 
 ## Onde estamos
 
-**Resumo atualizado em 06/12/2026**, com os testes de desenvolvimento registrados até esta data.
+**Resumo atualizado em 08/12/2026**, com os testes de desenvolvimento registrados até esta data.
 
 | Área | Estado atual |
 |---|---|
@@ -121,6 +121,8 @@ Quadros reais por segundo na mesma luta da fase inicial:
 | 04/12/2026 | ~31 | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
 | 06/12/2026 | ~33 | a instância SPURS secundária ("Little") com dois SPUs em vez de um |
 | 06/12/2026 | ~34 | operações vetoriais de ponto flutuante do PPU em SSE + RenderJobs em até três SPUs |
+| 07/12/2026 | ~34,5 | comparações e conversões float do SPU pelas instruções do PC + registradores do PPU em locais em mais funções |
+| 07/12/2026 | ~35,5 | runtime recompilado com perfil de execução (PGO) |
 
 ### Sobre os números de FPS
 
@@ -139,14 +141,16 @@ O ramo `native-recomp` contém as ferramentas, o código de integração, os pat
 registros do desenvolvimento.
 
 Parte do desempenho alcançado no computador de desenvolvimento depende de arquivos gerados localmente
-a partir da cópia do jogo: as sementes dos módulos de job, as constantes do executor Wws e os ganchos
-nativos do EDGE. Esses arquivos não são distribuídos.
+a partir da cópia do jogo: as sementes dos módulos de job, as constantes do executor Wws, os ganchos
+nativos do EDGE, a especificação do `--spu-pic`, a lista de funções do PPU e o perfil do PGO. Esses
+arquivos não são distribuídos.
 
 Sem esses dados, a instalação limpa roda, mas a ~1 quadro por segundo. Desde 02/12, passos opcionais
 do build (`sementes`, `executor` e `ciclos`) geram a maior parte deles no computador do usuário: no
 teste, a instalação limpa foi de ~1,9 para ~19 quadros reais por segundo, e os ganhos seguintes
-(sementes dos desvios que falhavam, fusão de laços) também se reproduzem por esses passos. **Ainda
-falta gerar os ganchos nativos do EDGE**, e o conjunto ainda não foi conferido de ponta a ponta numa
+(sementes dos desvios que falhavam, fusão de laços) também se reproduzem por esses passos. O perfil do
+PGO também pode ser gerado pelo usuário. **Ainda falta gerar os ganchos nativos do EDGE, a especificação do
+`--spu-pic` e a lista de funções do PPU**, e o conjunto ainda não foi conferido de ponta a ponta numa
 máquina de terceiros.
 
 ---
@@ -182,6 +186,11 @@ chegar juntos (a lógica do processador principal, a `RenderJobs` e esse lote): 
 flutuante do PPU feitas quatro de uma vez em SSE, com resultado bit a bit igual, mais a `RenderJobs` em até três
 SPUs, levaram a **~34 FPS reais** (+0,86 em 16 pares; cada uma sozinha não movia o quadro).
 
+Em 07/12 entraram mais dois ganhos, cada um medido em 16 pares e com as mesmas validações: comparações e
+conversões de ponto flutuante do SPU feitas pelas instruções do PC, junto com registradores do PPU em variáveis
+locais em 337 funções (+0,6), e o runtime compilado com perfil de execução, PGO (+1,1). O jogo chegou a
+**~35,5 FPS reais**.
+
 A tentativa de dividir a `ModelServerPrep` entre dois SPUs chegou a 32 FPS, mas deixou a imagem
 errada, porque cada job dessa lista depende do anterior. Foi descartada.
 
@@ -201,7 +210,8 @@ Um passe novo mantém registradores do PPU em variáveis locais dentro das funç
 ler e gravar a estrutura de contexto a cada instrução. Uma ferramenta própria confere cada função
 transformada contra a original, a partir dos mesmos estados.
 
-Aplicado às 58 funções mais usadas, deu um ganho médio de ~0,5 FPS em oito pares de testes. A
+Aplicado às 58 funções mais usadas, deu um ganho médio de ~0,5 FPS em oito pares de testes; desde 07/12
+são 337 funções. A
 ferramenta e os testes estão publicados; a lista de funções usada no jogo fica local.
 
 ### Caminho direto da geometria
@@ -237,19 +247,18 @@ monitorados, porque uma sequência sem falhas não prova que todos os casos fora
 
 ## Em que estamos trabalhando agora
 
-O foco continua nas **esperas que formam o caminho crítico de cada quadro** (~35 ms hoje).
+O foco continua no **caminho crítico de cada quadro** (~28 ms hoje, a ~35,5 FPS; a meta de 60 pede ~17 ms).
 
-Os rastros de 03/12 mostram esta sequência:
+Em 07/12, desacelerar de propósito cada lista de jobs, uma por vez, indicou quais seguram o quadro (três
+rodadas por lista):
 
-1. As `RenderJobs` rodam nos primeiros ~10 ms, em dois SPUs.
-2. A geometria EDGE ocupa três SPUs até o fim do quadro.
-3. O fim da EDGE fica preso à cadeia serial da `ModelServerPrep` (~230 jobs, cada um dependente do
-   anterior), e o PPU fica esperando por ela.
+1. A geometria **EDGE**, nos três SPUs em que roda, é a que mais pesa.
+2. Depois vem a cadeia serial da `ModelServerPrep`, em que cada job depende do anterior e que não pode ser
+   dividida.
+3. As outras listas testadas pesam bem menos.
 
-Como essa cadeia não pode ser dividida, os próximos ganhos dependem de **deixar mais rápido o código
-SPU traduzido** desses módulos e do módulo EDGE: menos registradores salvos e restaurados na saída das
-funções, menos checagens e um despacho de desvios mais barato. Cada mudança é medida antes e depois
-com a reprodução de jobs capturados e confirmada no jogo.
+Por isso, os próximos ganhos dependem de **deixar mais rápido cada job da EDGE** e, em seguida, os da
+`ModelServerPrep`. Cada mudança continua sendo confirmada no jogo, em pares alternados.
 
 Também está em observação uma travada rara na inicialização (cerca de uma em centenas), da mesma
 família já registrada em 17/11, sem relação demonstrada com as mudanças recentes.
@@ -258,7 +267,8 @@ Também estão na fila:
 
 - corrigir e ampliar a validação automática no Windows;
 - manter a documentação atualizada junto com o código;
-- gerar no computador do usuário os ganchos nativos do EDGE, último dado local que falta;
+- gerar no computador do usuário os dados locais que faltam (ganchos do EDGE, `--spu-pic` e lista de funções do PPU);
+- comparar com o RPCS3 uma sombra de borda reta vista no chão em algumas capturas;
 - validar a progressão por outras áreas e situações do jogo;
 - ampliar os testes de controles, saves, imagem e estabilidade;
 - preparar uma instalação e execução adequadas para outras pessoas.
