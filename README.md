@@ -123,7 +123,8 @@ Quadros reais por segundo na mesma luta da fase inicial (1% low e quadros ≥ 50
 | 06/12/2026 | ~34 | não medido | não medido | operações vetoriais de ponto flutuante do PPU em SSE + RenderJobs em até três SPUs |
 | 07/12/2026 | ~34,5 | não medido | não medido | comparações e conversões float do SPU pelas instruções do PC + registradores do PPU em locais em mais funções |
 | 07/12/2026 | ~35,5 | não medido | não medido | runtime recompilado com perfil de execução (PGO) |
-| 09/12/2026 | 39,0 | 23,1 | 8 | média de 32 rodadas (A/A aa3) do benchmark novo: save congelado do combate de Gaia, roteiro com guarda e giro (os números de cima são do roteiro antigo e não se comparam direto) |
+| | | | | **Protocolo v1.3 a partir de 09/12: outra cena, outro roteiro e outra métrica. Os números abaixo não se comparam com os de cima.** |
+| 09/12/2026 | 38,97 | 23,1 | 8 | média de 32 rodadas do A/A (aa3) no benchmark atual: save congelado do combate da horda em Gaia, roteiro com guarda e giro. É a referência do protocolo v1.3, não um ganho |
 
 ### Sobre os números de FPS
 
