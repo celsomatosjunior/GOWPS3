@@ -1229,7 +1229,7 @@ index 1fb1b120..f221397a 100644
          result == CELL_SAVEDATA_CBRESULT_OK_LAST_NOCONFIRM) return CELL_OK;
      if (result != CELL_SAVEDATA_CBRESULT_OK_NEXT) {
 diff --git a/libs/video/cellGcmSys.c b/libs/video/cellGcmSys.c
-index 298ee7de..dcd56ffa 100644
+index 298ee7de..40975dae 100644
 --- a/libs/video/cellGcmSys.c
 +++ b/libs/video/cellGcmSys.c
 @@ -78,6 +78,86 @@ static u32  s_flip_status = CELL_GCM_FLIP_STATUS_DONE;
@@ -1783,7 +1783,7 @@ index 298ee7de..dcd56ffa 100644
      if (rsx_live_draw_enabled())
          rsx_live_draw_set_display_buffer(bufferId, 0, offset, pitch, width, height);
      if (rsx_draw_engine_enabled())
-@@ -3059,7 +3391,7 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
+@@ -3059,10 +3391,23 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
            extern unsigned long long ps3_ms_now(void);
            static unsigned long long n = 0, t0 = 0;
            unsigned long long now = ps3_ms_now();
@@ -1792,7 +1792,23 @@ index 298ee7de..dcd56ffa 100644
            ++n;
            if (n <= 400ull || (n % 10ull) == 0)
                fprintf(stderr, "[flip] %llu at %llu ms%c", n, now - t0, 10);
-@@ -3102,6 +3434,7 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
++#ifdef _WIN32
++          /* GCM_FLIPCOUNT=2: also every flip on the high-resolution clock ([flipus] n us since the first flip; the
++           * [flipus] t0 line pairs it with ps3_ms_now). ps3_ms_now is GetTickCount64, ~15.6 ms steps: fine for 2 s
++           * windows, too coarse for one frame's interval. */
++          { static int every = -1; static LARGE_INTEGER f0, fq;
++            if (every < 0) { const char* e = getenv("GCM_FLIPCOUNT"); every = (e && e[0] == '2') ? 1 : 0; }
++            if (every) { LARGE_INTEGER c; QueryPerformanceCounter(&c);
++                if (!f0.QuadPart) { QueryPerformanceFrequency(&fq); f0 = c;
++                    fprintf(stderr, "[flipus] t0 %llu ms (ps3_ms_now) qpc_us %llu%c", now,
++                            (unsigned long long)((double)f0.QuadPart * 1000000.0 / (double)fq.QuadPart), 10); }
++                fprintf(stderr, "[flipus] %llu %llu%c", n,
++                        (unsigned long long)((c.QuadPart - f0.QuadPart) * 1000000.0 / (double)fq.QuadPart), 10); } }
++#endif
+       } }
+ 
+     /* GCM_FLIP_BT=<n>: dump the flipping thread's guest stack for the flips
+@@ -3102,6 +3447,7 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
      /* in_fifo: the flip sits in the command stream as a GCM_FLIP_MARKER, and
       * the drain does this half when it reaches it (see the 0xFEAD case). */
      if (!in_fifo) {
@@ -1800,7 +1816,7 @@ index 298ee7de..dcd56ffa 100644
          gcm_set_current_display_buffer(bufferId);
          s_flip_pending = 1;   /* ticker: present BEFORE the next drain */
          s_flip_request_count++;
-@@ -3114,6 +3447,11 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
+@@ -3114,6 +3460,11 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
      s_flip_req_seq++;
      FLIP_UNLOCK();
      s_last_flip_time = get_timestamp_ns();
@@ -1812,7 +1828,7 @@ index 298ee7de..dcd56ffa 100644
      if (PS3_FT_ON()) { const uint64_t t = ps3_ft_now();
                         ps3_ft_span(PS3_FT_FLIP_REQ, 0, bufferId, (uint32_t)in_fifo, t, t); }
  
-@@ -3150,9 +3488,18 @@ static int gcm_flip_into_fifo(u32 ctx, u32 bufferId)
+@@ -3150,9 +3501,18 @@ static int gcm_flip_into_fifo(u32 ctx, u32 bufferId)
      const u32 end = vm_read32(ctx + 4), cur = vm_read32(ctx + 8);
      /* Never near the end: those bytes are the title's reserve before its
       * ring wraps, and the recycle above keys on them. */
@@ -1834,7 +1850,7 @@ index 298ee7de..dcd56ffa 100644
      /* Wrap here, on the guest thread, once the ring is nearly used -- what the
       * SDK's buffer-full callback does. Otherwise the drain thread recycles it
       * (see "recycled the title's own ring"), rewriting ctx->current and put
-@@ -3171,13 +3518,14 @@ static int gcm_flip_into_fifo(u32 ctx, u32 bufferId)
+@@ -3171,13 +3531,14 @@ static int gcm_flip_into_fifo(u32 ctx, u32 bufferId)
      const u32 begin = vm_read32(ctx), io_begin = gcm_ea2io(begin);
      const u32 cb_opd = vm_read32(ctx + 0xC);
      const int runtime_ring = cb_opd && vm_read32(cb_opd) == GCM_FIFO_CALLBACK_SENTINEL_EA;
@@ -1853,7 +1869,7 @@ index 298ee7de..dcd56ffa 100644
      return 1;
  }
  
-@@ -3303,6 +3651,7 @@ static void gcm_publish_offset_tables(void)
+@@ -3303,6 +3664,7 @@ static void gcm_publish_offset_tables(void)
          vm_write16(GCM_OFFSET_TABLE_IO_ADDR + i * 2, s_io_address_table[i]);
          vm_write16(GCM_OFFSET_TABLE_EA_ADDR + i * 2, s_ea_address_table[i]);
      }
@@ -1861,7 +1877,7 @@ index 298ee7de..dcd56ffa 100644
  }
  
  s32 cellGcmGetOffsetTable(CellGcmOffsetTable* table)
-@@ -3740,6 +4089,7 @@ u32* cellGcmGetLabelAddress(u8 index)
+@@ -3740,6 +4102,7 @@ u32* cellGcmGetLabelAddress(u8 index)
  /* NID: 0x8572ADE4 */
  CellGcmReportData* cellGcmGetReportDataAddress(u32 index)
  {
@@ -1869,7 +1885,7 @@ index 298ee7de..dcd56ffa 100644
      if (index >= CELL_GCM_MAX_REPORT_COUNT) {
          printf("[cellGcmSys] WARNING: GetReportDataAddress index %u out of range\n", index);
          return NULL;
-@@ -3752,6 +4102,7 @@ CellGcmReportData* cellGcmGetReportDataAddress(u32 index)
+@@ -3752,6 +4115,7 @@ CellGcmReportData* cellGcmGetReportDataAddress(u32 index)
   * walker fills it). Unregistered, every call returned a faked 0. */
  u32 cellGcmGetReport(u32 type, u32 index)
  {
@@ -1877,7 +1893,7 @@ index 298ee7de..dcd56ffa 100644
      { static unsigned n = 0;   /* unsigned: the periodic line keeps counting, and wrapping is defined */
        if (n++ < 8 || (n % 2000) == 0) printf("[cellGcmSys] GetReport(type=%u, index=%u) -> %u%c", type, index,
                            index < CELL_GCM_MAX_REPORT_COUNT ? s_report_data[index].value : 0u, 10); }
-@@ -3761,6 +4112,7 @@ u32 cellGcmGetReport(u32 type, u32 index)
+@@ -3761,6 +4125,7 @@ u32 cellGcmGetReport(u32 type, u32 index)
  
  u64 cellGcmGetTimeStamp(u32 index)
  {
@@ -1885,7 +1901,7 @@ index 298ee7de..dcd56ffa 100644
      if (index >= CELL_GCM_MAX_REPORT_COUNT)
          return 0;
  
-@@ -3919,6 +4271,7 @@ void cellGcmSetDebugOutputLevel(u32 level)
+@@ -3919,6 +4284,7 @@ void cellGcmSetDebugOutputLevel(u32 level)
   * moved. NULL when the title has not mapped the page, as libgcm does. */
  void* cellGcmGetNotifyDataAddress(u32 index)
  {
@@ -1893,7 +1909,7 @@ index 298ee7de..dcd56ffa 100644
      u32 ea = gcm_io2ea(0x0F100000u);
      if (index >= 256 || !ea) return NULL;
      return (void*)(uintptr_t)(ea + index * 0x40u);
-@@ -3940,6 +4293,7 @@ void* cellGcmGetNotifyDataAddress(u32 index)
+@@ -3940,6 +4306,7 @@ void* cellGcmGetNotifyDataAddress(u32 index)
   * a location the report table does not distinguish. */
  u64 cellGcmGetTimeStampLocation(u32 index, u32 location)
  {
@@ -1901,7 +1917,7 @@ index 298ee7de..dcd56ffa 100644
      (void)location;
  
      if (index >= CELL_GCM_MAX_REPORT_COUNT)
-@@ -4309,6 +4663,7 @@ void cellGcmSortRemapEaIoAddress(void)
+@@ -4309,6 +4676,7 @@ void cellGcmSortRemapEaIoAddress(void)
  /* Report data with location parameter */
  CellGcmReportData* cellGcmGetReportDataAddressLocation(u32 index, u32 location)
  {
@@ -1909,7 +1925,7 @@ index 298ee7de..dcd56ffa 100644
      (void)location;  /* We only have one report area */
  
      if (index >= CELL_GCM_MAX_REPORT_COUNT) {
-@@ -4321,6 +4676,7 @@ CellGcmReportData* cellGcmGetReportDataAddressLocation(u32 index, u32 location)
+@@ -4321,6 +4689,7 @@ CellGcmReportData* cellGcmGetReportDataAddressLocation(u32 index, u32 location)
  /* Get report value at index with location */
  u32 cellGcmGetReportDataLocation(u32 index, u32 location)
  {
@@ -1917,7 +1933,7 @@ index 298ee7de..dcd56ffa 100644
      (void)location;
  
      if (index >= CELL_GCM_MAX_REPORT_COUNT)
-@@ -4433,6 +4789,9 @@ void cellGcm_syscall_iounmap(u32 io, u32 size)
+@@ -4433,6 +4802,9 @@ void cellGcm_syscall_iounmap(u32 io, u32 size)
   * from a stale offset through whatever the driver has since overwritten. */
  void cellGcm_syscall_set_fifo(u32 put, u32 get)
  {

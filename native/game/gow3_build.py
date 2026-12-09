@@ -48,8 +48,14 @@ def log_path(work: Path, step: str) -> Path:
 
 
 def run(cmd, work: Path, step: str, env=None, cwd=None, timeout=None) -> subprocess.CompletedProcess:
-    """Roda um comando gravando a saída em logs/<passo>.log (acrescenta)."""
+    """Roda um comando gravando a saída em logs/<passo>.log (acrescenta). Passando de 200 MB, o log vira
+    <passo>.anterior.log (substitui o anterior) e recomeça: o compilar.log chegou a 20 GB em semanas de builds."""
     lp = log_path(work, step)
+    try:
+        if lp.stat().st_size > 200 * 1024 * 1024:
+            os.replace(lp, lp.with_name(f"{step}.anterior.log"))
+    except OSError:
+        pass
     with open(lp, "a", encoding="utf-8", errors="replace") as f:
         f.write(f"\n$ {' '.join(str(c) for c in cmd)}\n")
         f.flush()
@@ -692,10 +698,50 @@ def use_gow3_rsx(proj: Path, cm: Path):
                   encoding="utf-8")
 
 
+def guarda_projeto_antigo(proj: Path) -> Path:
+    """Compilação incremental: o projeto anterior vai para <projeto>.antes e o novo é gerado no mesmo caminho (os
+    caminhos absolutos escritos no CMakeLists continuam valendo). Uma sobra de execução interrompida é desfeita antes:
+    o .antes é a última geração completa."""
+    antes = proj.with_name(proj.name + ".antes")
+    if antes.exists():
+        if proj.exists():
+            shutil.rmtree(proj)
+        antes.rename(proj)
+    if proj.exists():
+        proj.rename(antes)
+    return antes
+
+
+def reaproveita_iguais(proj: Path, antes: Path) -> tuple:
+    """Arquivo gerado com o mesmo conteúdo da geração anterior volta à data antiga: o ninja só recompila o que mudou
+    de fato. Devolve (iguais, mudados)."""
+    iguais = mudados = 0
+    if not antes.exists():
+        return iguais, mudados
+    for f in proj.rglob("*"):
+        if not f.is_file():
+            continue
+        g = antes / f.relative_to(proj)
+        try:
+            if g.is_file() and g.stat().st_size == f.stat().st_size and g.read_bytes() == f.read_bytes():
+                st = g.stat(); os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns)); iguais += 1
+            else:
+                mudados += 1
+        except OSError:
+            mudados += 1
+    shutil.rmtree(antes, ignore_errors=True)
+    return iguais, mudados
+
+
 def step_projeto(args, work: Path, state: dict, progress):
     proj = work / "projeto"
-    if proj.exists():
-        shutil.rmtree(proj)
+    antes = None
+    if args.do_zero:
+        if proj.exists():
+            shutil.rmtree(proj)
+        shutil.rmtree(proj.with_name(proj.name + ".antes"), ignore_errors=True)
+    else:
+        antes = guarda_projeto_antigo(proj)
     shutil.copytree(Path(args.ps3recomp) / "templates" / "project", proj)
     cm = proj / "CMakeLists.txt"
     cm.write_text(cm.read_text(encoding="utf-8").replace("project(MyGameRecomp", "project(GOW3Native"), encoding="utf-8")
@@ -765,7 +811,10 @@ def step_projeto(args, work: Path, state: dict, progress):
     elif not args.sem_spu:
         cmd.append(f"-DPORT_SPU_INPUTS={state['elf']}")
     cmd += ffmpeg_cmake_args(args)
-    if build.exists():
+    if antes is not None:
+        iguais, mudados = reaproveita_iguais(proj, antes)
+        print(f"  incremental: {mudados} arquivo(s) gerado(s) mudaram, {iguais} iguais à geração anterior")
+    if args.do_zero and build.exists():
         shutil.rmtree(build)
     proc = run(cmd, work, "projeto", env=env)
     if proc.returncode:
@@ -1102,6 +1151,8 @@ def main() -> int:
                     help="aplica ao EBOOT (cópia local) um patch PPU do patch.yml do RPCS3, pelo nome do RPCS3 "
                          "(repetível). native/tools/rpcs3_patches.py --listar mostra os do GOW3 1.00")
     ap.add_argument("--patch-yml", help="patch.yml do RPCS3 (padrão: <pasta do rpcs3>/patches/patch.yml)")
+    ap.add_argument("--do-zero", action="store_true",
+                    help="apaga projeto/ e build/ antes de gerar (sem isso, só os arquivos gerados que mudaram recompilam)")
     ap.add_argument("--spu-jobs", help="pasta dos módulos de job Wws traduzidos por "
                                        "tools/lift_jobmods.py --engine-elf (rodam nativos, não no interpretador)")
     ap.add_argument("--ffmpeg", help="FFmpeg LGPL compartilhado (pasta com include/ e bin/, mesma série das DLLs): "

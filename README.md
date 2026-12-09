@@ -104,25 +104,26 @@ desenvolvimento, com **Ryzen 9 5950X e Radeon RX 9070 XT**.
 
 ### Evolução do desempenho
 
-Quadros reais por segundo na mesma luta da fase inicial:
+Quadros reais por segundo na mesma luta da fase inicial (1% low e quadros ≥ 50 ms como definidos em "Como medimos"; "não medido" = medidas anteriores a 09/12, sem os intervalos por quadro):
 
-| Data | Quadros reais/s | Principal mudança |
-|---|---|---|
-| 17/11/2026 | ~13 | integração da ponte do RSX e do executor Wws |
-| 21/11/2026 | ~15,2 | "caminho direto" do GOW3 dentro do job de geometria EDGE |
-| 23/11/2026 | ~15,7 | mais uma etapa da geometria no caminho direto |
-| 25/11/2026 | ~19,2 | listas EDGE em até três SPUs |
-| 26/11/2026 | ~19,7 | registradores do PPU em variáveis locais nas funções mais usadas |
-| 02/12/2026 | ~22,3 | as cópias de memória do antisserrilhado (MLAA) voltaram a ser feitas |
-| 02/12/2026 | ~24,2 | RenderJobs e BatchJobList em até dois SPUs; fusão de laços SPU ligada |
-| 03/12/2026 | ~27,7 | instruções vetoriais AVX2/FMA no código traduzido do PPU |
-| 03/12/2026 | ~28,3 | sementes dos desvios indiretos SPU que falhavam |
-| 03/12/2026 | ~28,9 | entrada enxuta do desvio indireto nos jobs SPU |
-| 04/12/2026 | ~31 | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
-| 06/12/2026 | ~33 | a instância SPURS secundária ("Little") com dois SPUs em vez de um |
-| 06/12/2026 | ~34 | operações vetoriais de ponto flutuante do PPU em SSE + RenderJobs em até três SPUs |
-| 07/12/2026 | ~34,5 | comparações e conversões float do SPU pelas instruções do PC + registradores do PPU em locais em mais funções |
-| 07/12/2026 | ~35,5 | runtime recompilado com perfil de execução (PGO) |
+| Data | Quadros reais/s | 1% low | Quadros ≥ 50 ms | Principal mudança |
+|---|---|---|---|---|
+| 17/11/2026 | ~13 | não medido | não medido | integração da ponte do RSX e do executor Wws |
+| 21/11/2026 | ~15,2 | não medido | não medido | "caminho direto" do GOW3 dentro do job de geometria EDGE |
+| 23/11/2026 | ~15,7 | não medido | não medido | mais uma etapa da geometria no caminho direto |
+| 25/11/2026 | ~19,2 | não medido | não medido | listas EDGE em até três SPUs |
+| 26/11/2026 | ~19,7 | não medido | não medido | registradores do PPU em variáveis locais nas funções mais usadas |
+| 02/12/2026 | ~22,3 | não medido | não medido | as cópias de memória do antisserrilhado (MLAA) voltaram a ser feitas |
+| 02/12/2026 | ~24,2 | não medido | não medido | RenderJobs e BatchJobList em até dois SPUs; fusão de laços SPU ligada |
+| 03/12/2026 | ~27,7 | não medido | não medido | instruções vetoriais AVX2/FMA no código traduzido do PPU |
+| 03/12/2026 | ~28,3 | não medido | não medido | sementes dos desvios indiretos SPU que falhavam |
+| 03/12/2026 | ~28,9 | não medido | não medido | entrada enxuta do desvio indireto nos jobs SPU |
+| 04/12/2026 | ~31 | não medido | não medido | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
+| 06/12/2026 | ~33 | não medido | não medido | a instância SPURS secundária ("Little") com dois SPUs em vez de um |
+| 06/12/2026 | ~34 | não medido | não medido | operações vetoriais de ponto flutuante do PPU em SSE + RenderJobs em até três SPUs |
+| 07/12/2026 | ~34,5 | não medido | não medido | comparações e conversões float do SPU pelas instruções do PC + registradores do PPU em locais em mais funções |
+| 07/12/2026 | ~35,5 | não medido | não medido | runtime recompilado com perfil de execução (PGO) |
+| 09/12/2026 | 39,0 | 23,1 | 8 | média de 32 rodadas (A/A aa3) do benchmark novo: save congelado do combate de Gaia, roteiro com guarda e giro (os números de cima são do roteiro antigo e não se comparam direto) |
 
 ### Sobre os números de FPS
 
@@ -134,6 +135,24 @@ aqueles números antigos.
 
 A medição anterior do RPCS3 na cena de referência deu ~22 FPS. Essa comparação precisa ser repetida
 nas mesmas condições sempre que for usada para avaliar uma versão nova.
+
+**Como medimos desde 09/12/2026.**
+- **Cena:** o benchmark principal é o combate com dezenas de mortos-vivos em Gaia, carregado sempre da mesma cópia
+  congelada do save, com roteiro de guarda, ataques e giro do analógico, sem mexer em vida, dano ou lógica.
+- **Fonte dos números:** cada número sai dos intervalos entre os quadros reais apresentados, um por flip do jogo,
+  medidos com o relógio de alta resolução.
+- **FPS médio** = número de intervalos / soma dos intervalos.
+- **1% low** = 1000 / média, em ms, do 1% de intervalos mais lentos. É mais exigente que o "1000 / p99" usado por
+  outros projetos.
+- **Também reportados:**
+  - mediana, desvio padrão, p99 e maior intervalo;
+  - número de quadros de 50 ms ou mais (travadinhas visíveis);
+  - quadros e duração da amostra.
+- **Amostra:**
+  - começa depois do aquecimento: no mínimo 10 s de combate, e 5 s sem nenhum shader compilando;
+  - termina 120 s depois do início do combate, ou na morte do Kratos;
+  - travadinhas dentro da amostra contam.
+- **Resultados anteriores a 09/12:** não têm esses dados. Nas tabelas, o 1% low deles aparece como "não medido".
 
 ### Publicado e local
 
