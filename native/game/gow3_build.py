@@ -89,6 +89,12 @@ def vs_environment() -> dict | None:
         if "=" in line:
             k, v = line.split("=", 1)
             env[k.upper()] = v  # os.environ no Windows usa chaves em maiúsculas (PATH, não Path)
+    # o clang-cl do MESMO Visual Studio primeiro: a STL dele exige uma versão mínima do Clang (STL1000), e um LLVM
+    # avulso mais antigo no PATH (o dos runners do GitHub, por exemplo) quebra a compilação do C++
+    if "PATH" in env:
+        partes = env["PATH"].split(";")
+        vs_llvm = [p for p in partes if r"\vc\tools\llvm" + "\\" in p.lower() + "\\"]
+        env["PATH"] = ";".join(vs_llvm + [p for p in partes if p not in vs_llvm])
     return env or None
 
 

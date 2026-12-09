@@ -38,10 +38,12 @@ jobs:
           repository: sp00nznet/ps3recomp
           ref: ${{ env.PS3RECOMP_COMMIT }}
           path: ps3recomp
-      - name: Aplicar o patch do projeto (--toc para ELF)
+      - name: Aplicar os patches do projeto (os mesmos da instalação; contêm o --toc)
         working-directory: ps3recomp
         run: |
-          git apply ../gow3/native/ps3recomp-elfv1.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gow3.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gpu-1.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gpu-2.patch
       - name: gcc PowerPC, QEMU, clang
         run: |
           sudo apt-get update -qq
@@ -89,10 +91,12 @@ jobs:
           repository: sp00nznet/ps3recomp
           ref: ${{ env.PS3RECOMP_COMMIT }}
           path: ps3recomp
-      - name: Aplicar o patch do projeto (--toc para ELF)
+      - name: Aplicar os patches do projeto (os mesmos da instalação; contêm o --toc)
         working-directory: ps3recomp
         run: |
-          git apply ../gow3/native/ps3recomp-elfv1.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gow3.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gpu-1.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gpu-2.patch
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -202,9 +206,12 @@ jobs:
           repository: sp00nznet/ps3recomp
           ref: ${{ env.PS3RECOMP_COMMIT }}
           path: ps3recomp
-      - name: Aplicar o patch do projeto (--toc para ELF)
+      - name: Aplicar os patches do projeto (os mesmos da instalação; contêm o --toc)
         working-directory: ps3recomp
-        run: git apply ../gow3/native/ps3recomp-elfv1.patch
+        run: |
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gow3.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gpu-1.patch
+          git apply --whitespace=nowarn ../gow3/native/ps3recomp-gpu-2.patch
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

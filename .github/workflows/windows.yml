@@ -160,7 +160,11 @@ jobs:
         if: steps.rpcs3bin.outputs.cache-hit != 'true'
         shell: pwsh
         working-directory: rpcs3
-        run: msbuild rpcs3.sln /p:Configuration=Release /v:minimal /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:CLToolPath=${{ env.CCACHE_BIN_DIR }} /p:UseMultiToolTask=true /p:CustomAfterMicrosoftCommonTargets="${{ github.workspace }}\rpcs3\buildfiles\msvc\ci_only.targets"
+        # A saída vai também para msbuild.log; os erros entram no BUILD_REPORT (o log do job só abre com login).
+        run: |
+          "cl: $((Get-Command cl.exe -ErrorAction SilentlyContinue).Source)" | Tee-Object -FilePath ..\msbuild.log
+          msbuild rpcs3.sln /p:Configuration=Release /v:minimal /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:CLToolPath=${{ env.CCACHE_BIN_DIR }} /p:UseMultiToolTask=true /p:CustomAfterMicrosoftCommonTargets="${{ github.workspace }}\rpcs3\buildfiles\msvc\ci_only.targets" | Tee-Object -FilePath ..\msbuild.log -Append
+          exit $LASTEXITCODE
 
       - name: Guardar RPCS3 compilado
         if: steps.rpcs3bin.outputs.cache-hit != 'true'
@@ -305,6 +309,10 @@ jobs:
             echo
             echo "## Autoteste na máquina de compilação"
             echo '```'; cat selftest_build.txt 2>/dev/null || echo "(autoteste não rodou)"; echo '```'
+            if [ -f msbuild.log ]; then
+              echo; echo "## RPCS3 (msbuild): erros e fim do log"
+              echo '```'; head -1 msbuild.log; grep -E -i "error [A-Z]+[0-9]+|fatal error| error:" msbuild.log | sort -u | head -60; echo "..."; tail -15 msbuild.log; echo '```'
+            fi
           } > BUILD_REPORT.md
           cat BUILD_REPORT.md >> "$GITHUB_STEP_SUMMARY"
 
