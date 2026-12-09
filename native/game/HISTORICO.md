@@ -268,6 +268,19 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**08/12/2026: skinning da EDGE mais rápido — +1,49 q/s reais (medianas).** Núcleo só local, não publicado.
+- O skinning nativo limitava cada operando como o SPU. Agora faz as contas sem esses limites e, se algum resultado do
+  par não for finito, refaz o par pelo caminho exato antes de gravar. `GOW3_EDGE_SKIN2=0` desliga.
+- Exatidão: 60.000 casos sintéticos, 0 diferentes (sem a volta ao caminho exato, 13.635); no jogo, 0 diferentes contra
+  o código traduzido.
+- **16 pares, critério fixado antes (t >= 2,5): medianas 34,17 -> 35,67, +1,49 (16 de 16, t 6,5), médias +1,63
+  (t 7,7)**, 0 divergências. EDGE -8,6% por execução.
+- Validação: capturas de combate (36,7 q/s), 30 inicializações sem travar, 1.200 s sem queda (a maior parte acima de
+  70 q/s, na faixa da tela de morte: vale como estabilidade, não como combate), saves (grava e reabre).
+- Medidor: as janelas acima de 40 q/s eram descartadas como menu e já cortavam combate; o limite passou a 55. O ganho
+  acima não depende disso (+1,5 a +1,6, t > 6, com limite de 40 a 70).
+- Descartado: 6 SPUs na instância principal (o RSX cai logo depois da abertura, 4 de 4).
+
 **07/12/2026 (tarde): PGO do runtime — +1,11 q/s reais (medianas).**
 - O PGO só tinha sido feito no código traduzido. A biblioteca do runtime (DMA, lock de linha, despacho SPU; ~25% da
   wid 4) tem centenas de testes de sondas desligadas no caminho quente. `--runtime-pgo gerar` instrumenta,
