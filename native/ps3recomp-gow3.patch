@@ -168,10 +168,10 @@ index 4d916ac7..7c21f5d7 100644
      }
  
 diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
-index afdd93de..de43eae0 100644
+index afdd93de..dea6479e 100644
 --- a/libs/input/cellPad.c
 +++ b/libs/input/cellPad.c
-@@ -954,6 +954,45 @@ skip_inject: ;
+@@ -954,6 +954,52 @@ skip_inject: ;
            }
        } }
  
@@ -184,6 +184,13 @@ index afdd93de..de43eae0 100644
 +     * seconds of every <period> (guard, then let go so scripted attacks land). */
 +    /* PAD_HOLD_EXCL=1: while a PAD_HOLD window is held, PAD_FILE presses wait (not applied, not consumed): a
 +     * player guarding does not attack at the same time (L1 + attack is a different move). */
++    /* PAD_SINAL=<path>: PAD_HOLD and PAD_GIRO windows count from the moment this file first exists (a driver
++     * outside writes it when the gameplay starts), not from process start; before that they stay off. */
++    static int s_sn = -1; static char sn_path[512]; static unsigned long long sn_ms = 0;
++    if (s_sn < 0) { const char* e = getenv("PAD_SINAL"); s_sn = (e && *e) ? 1 : 0;
++                    if (s_sn) { strncpy(sn_path, e, sizeof sn_path - 1); sn_path[sizeof sn_path - 1] = 0; } }
++    if (s_sn == 1 && !sn_ms && port_no == 0) { FILE* f = fopen(sn_path, "rb");
++        if (f) { fclose(f); sn_ms = GetTickCount64(); puts("[cellPad] PAD_SINAL recebido"); fflush(stdout); } }
 +    static int s_hold_ativo = 0;
 +    { static int s_hd = -1; static unsigned hd_mask[8]; static double hd_from[8], hd_until[8], hd_per[8], hd_on[8];
 +      static int n_hd = 0; static unsigned long long hd_t0 = 0;
@@ -204,7 +211,7 @@ index afdd93de..de43eae0 100644
 +          if (s_hd) printf("[cellPad] PAD_HOLD: %d window(s)\n", n_hd);
 +      }
 +      if (s_hd && port_no == 0) {
-+          const double now = pad_clock(hd_t0);
++          const double now = s_sn == 1 ? (sn_ms ? (double)(GetTickCount64() - sn_ms) / 1000.0 : -1e30) : pad_clock(hd_t0);
 +          s_hold_ativo = 0;
 +          for (int i = 0; i < n_hd; i++)
 +              if (now >= hd_from[i] && now < hd_until[i] &&
@@ -217,7 +224,7 @@ index afdd93de..de43eae0 100644
      /* PAD_FILE=<path> -- closed-loop input. Each poll, if the file holds a
       * button mask (same encoding as PAD_SCRIPT), press it for a fixed number
       * of positive guest reports and empty the file on admission. A driver
-@@ -972,7 +1011,8 @@ skip_inject: ;
+@@ -972,7 +1018,8 @@ skip_inject: ;
        if (s_pf < 0) { const char* e = getenv("PAD_FILE");
                        s_pf = (e && *e) ? 1 : 0;
                        if (s_pf) { strncpy(pf_path, e, sizeof pf_path - 1); pf_path[sizeof pf_path - 1] = 0; } }
@@ -227,7 +234,7 @@ index afdd93de..de43eae0 100644
            if (held_n <= 0) {
                FILE* f = fopen(pf_path, "rb");
                if (f) {
-@@ -1015,6 +1055,16 @@ skip_inject: ;
+@@ -1015,6 +1062,16 @@ skip_inject: ;
        if (s_st && pad_clock(s_t0) >= s_from && pad_clock(s_t0) < s_until) { hs->analog_lx = s_v[0]; hs->analog_ly = s_v[1];
                    hs->analog_rx = s_v[2]; hs->analog_ry = s_v[3];
                    hs->connected = 1; }
@@ -237,7 +244,7 @@ index afdd93de..de43eae0 100644
 +      { static int s_gi = -1; static double gi_from, gi_until, gi_per; static unsigned long long gi_t0;
 +        if (s_gi < 0) { const char* e = getenv("PAD_GIRO"); s_gi = 0; gi_t0 = GetTickCount64();
 +                        if (e && sscanf(e, "%lf,%lf,%lf", &gi_from, &gi_until, &gi_per) == 3 && gi_per > 0) s_gi = 1; }
-+        if (s_gi) { const double now = pad_clock(gi_t0);
++        if (s_gi) { const double now = s_sn == 1 ? (sn_ms ? (double)(GetTickCount64() - sn_ms) / 1000.0 : -1e30) : pad_clock(gi_t0);
 +          if (now >= gi_from && now < gi_until) { const double ang = 6.283185307179586 * fmod(now - gi_from, gi_per) / gi_per;
 +            hs->analog_lx = (unsigned char)(128 + 127 * cos(ang)); hs->analog_ly = (unsigned char)(128 + 127 * sin(ang));
 +            hs->connected = 1; } } }
