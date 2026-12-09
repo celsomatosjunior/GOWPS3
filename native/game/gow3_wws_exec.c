@@ -341,16 +341,26 @@ static void g3w_tail(spu_context* c)
     c->host_depth--;
 }
 
+/* Configuração lida uma vez só, com inicialização única sincronizada: antes, s_wids ficava pronto antes de
+ * g3w_fix_init terminar s_fix/s_nfix, sem barreira, e duas threads podiam inicializar juntas (outra via s_wids e
+ * usava a tabela incompleta; com GOW3_WWS_EXEC_WIDS=0 a tabela crescia a cada chamada). InitOnceExecuteOnce só
+ * devolve depois que a função terminou, com a ordem de memória garantida para todas as threads. */
+static uint32_t s_wids;
+static INIT_ONCE s_g3w_once = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK g3w_init_once(PINIT_ONCE o, PVOID p, PVOID* ctx)
+{
+    (void)o; (void)p; (void)ctx;
+    const char* e = getenv("GOW3_WWS_EXEC_WIDS");
+    s_wids = e ? (uint32_t)strtoul(e, NULL, 16) : 0x700;
+    { const char* a = getenv("GOW3_WWS_ATALHO"); s_atalho = !(a && a[0] == '0'); }
+    g3w_fix_init();
+    return TRUE;
+}
+
 static int g3w_native(spu_context* c, uint32_t wid, uint32_t spu, uint32_t spurs_ea, int first)
 {
-    static uint32_t s_wids = 0;
     (void)spurs_ea;
-    if (!s_wids) {
-        const char* e = getenv("GOW3_WWS_EXEC_WIDS");
-        s_wids = e ? (uint32_t)strtoul(e, NULL, 16) : 0x700;
-        { const char* a = getenv("GOW3_WWS_ATALHO"); s_atalho = !(a && a[0] == '0'); }
-        g3w_fix_init();
-    }
+    InitOnceExecuteOnce(&s_g3w_once, g3w_init_once, NULL, NULL);
     if (wid >= 32 || !(s_wids & (1u << wid)) || spu > 5) return -1;
     if (s_stats) g3w_stats();
     if (first) { __atomic_add_fetch(&s_rec[R_FRESH], 1, __ATOMIC_RELAXED); return -1; }
