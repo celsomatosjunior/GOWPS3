@@ -229,6 +229,21 @@ que deixa o X pular os vídeos, como no RPCS3.
 
 ### Medida
 
+- **Benchmark principal (regra do projeto desde 09/12/2026):** o autosave de Gaia que leva direto ao combate com
+  dezenas de mortos-vivos. É o padrão de desempenho até o fim do projeto; todos os A/B usam o mesmo roteiro, as
+  mesmas configurações e os mesmos critérios.
+  - Guarde uma cópia congelada desse save, identificada (manifesto SHA-256) e somente leitura. Antes de **cada**
+    rodada, confira o manifesto e restaure dela a cópia de trabalho dos saves. Nunca grave na referência nem nos
+    saves originais.
+  - Roteiro: menu → Carregar → autosave; bloqueio periódico (L1) e ataques roteirizados, sem mexer em vida, dano ou
+    lógica do jogo. Só as janelas em combate entram na conta, separadas por sinais verificáveis (vida do Kratos lida
+    da memória, marcas do roteiro), não por um limite de q/s.
+  - Referência inicial desta cena: ~37,5 q/s reais (08/12/2026). Não compare esse número com medidas de outros
+    cenários. Pela avaliação de quem joga, é a cena mais pesada do jogo; isso é uma indicação, não uma comparação
+    medida em todas as fases.
+  - Os outros saves servem para testes rápidos (pelo menos 15 s de jogo depois de carregar: a área abre, responde aos
+    comandos, imagem certa, sem falha evidente; se houver problema, o caso é registrado e testado mais a fundo). Eles
+    não substituem a validação de progressão ou de estabilidade, e as decisões de desempenho saem só do benchmark.
 - **Quadros reais:** use os flips do GCM (`[flip]`) ou o título da janela com a ponte. O `[fps]` antigo do live
   draw conta cada quadro duas vezes.
 - **Velocidade do EDGE:** `SPURS_PM_STATS=10` mais o resumo `us/job(60s)`. O ruído é de ±0,7 us/job por execução.

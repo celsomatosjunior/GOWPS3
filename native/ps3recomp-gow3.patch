@@ -167,6 +167,83 @@ index 4d916ac7..7c21f5d7 100644
          bytes_read = (u64)fread(gptr(buf), 1, (size_t)nbytes, s_files[fd].host_fp);
      }
  
+diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
+index afdd93de..de43eae0 100644
+--- a/libs/input/cellPad.c
++++ b/libs/input/cellPad.c
+@@ -954,6 +954,45 @@ skip_inject: ;
+           }
+       } }
+ 
++    /* PAD_HOLD="<mask>,<from>,<until>[;<mask>,<from>,<until>...]" -- hold a button
++     * (same encoding as PAD_SCRIPT) for the whole window, in seconds (or flips
++     * under PAD_CLOCK=flips) since the first poll. PAD_SCRIPT presses last ~40
++     * polls and are capped at 256, which cannot keep a guard button down through
++     * a several-minute benchmark. Legit input simulation, like PAD_STICK. */
++    /* Optional ",<period>,<on>": inside the window, held only for the first <on>
++     * seconds of every <period> (guard, then let go so scripted attacks land). */
++    /* PAD_HOLD_EXCL=1: while a PAD_HOLD window is held, PAD_FILE presses wait (not applied, not consumed): a
++     * player guarding does not attack at the same time (L1 + attack is a different move). */
++    static int s_hold_ativo = 0;
++    { static int s_hd = -1; static unsigned hd_mask[8]; static double hd_from[8], hd_until[8], hd_per[8], hd_on[8];
++      static int n_hd = 0; static unsigned long long hd_t0 = 0;
++      if (s_hd < 0) {
++          s_hd = 0; hd_t0 = GetTickCount64();
++          const char* e = getenv("PAD_HOLD");
++          for (const char* p = e; p && *p && n_hd < 8;) {
++              char* q;
++              hd_mask[n_hd] = (unsigned)strtoul(p, &q, 0); if (*q != ',') break;
++              hd_from[n_hd] = strtod(q + 1, &q); if (*q != ',') break;
++              hd_until[n_hd] = strtod(q + 1, &q);
++              hd_per[n_hd] = hd_on[n_hd] = 0;
++              if (*q == ',') { hd_per[n_hd] = strtod(q + 1, &q); if (*q == ',') hd_on[n_hd] = strtod(q + 1, &q); }
++              n_hd++; s_hd = 1;
++              p = *q == ';' ? q + 1 : q;
++              if (q == p) break;
++          }
++          if (s_hd) printf("[cellPad] PAD_HOLD: %d window(s)\n", n_hd);
++      }
++      if (s_hd && port_no == 0) {
++          const double now = pad_clock(hd_t0);
++          s_hold_ativo = 0;
++          for (int i = 0; i < n_hd; i++)
++              if (now >= hd_from[i] && now < hd_until[i] &&
++                  (hd_per[i] <= 0 || fmod(now - hd_from[i], hd_per[i]) < hd_on[i])) {
++                  s_hold_ativo = 1; data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] |= (u16)(hd_mask[i] & 0xFF);
++                  data->button[CELL_PAD_BTN_OFFSET_DIGITAL2] |= (u16)((hd_mask[i] >> 8) & 0xFF);
++              }
++      } }
++
+     /* PAD_FILE=<path> -- closed-loop input. Each poll, if the file holds a
+      * button mask (same encoding as PAD_SCRIPT), press it for a fixed number
+      * of positive guest reports and empty the file on admission. A driver
+@@ -972,7 +1011,8 @@ skip_inject: ;
+       if (s_pf < 0) { const char* e = getenv("PAD_FILE");
+                       s_pf = (e && *e) ? 1 : 0;
+                       if (s_pf) { strncpy(pf_path, e, sizeof pf_path - 1); pf_path[sizeof pf_path - 1] = 0; } }
+-      if (s_pf && port_no == 0) {
++      static int s_excl = -1; if (s_excl < 0) { const char* x = getenv("PAD_HOLD_EXCL"); s_excl = x && x[0] == '1'; }
++      if (s_pf && port_no == 0 && !(s_excl && s_hold_ativo)) {
+           if (held_n <= 0) {
+               FILE* f = fopen(pf_path, "rb");
+               if (f) {
+@@ -1015,6 +1055,16 @@ skip_inject: ;
+       if (s_st && pad_clock(s_t0) >= s_from && pad_clock(s_t0) < s_until) { hs->analog_lx = s_v[0]; hs->analog_ly = s_v[1];
+                   hs->analog_rx = s_v[2]; hs->analog_ry = s_v[3];
+                   hs->connected = 1; }
++      /* PAD_GIRO="<from>,<until>,<period>" (seconds): turn the left stick in full circles, one per <period>,
++       * inside the window. Scripted escape: a pile of enemies ("rotate the stick" prompt) and walking around the
++       * arena in a benchmark. Legit input, like PAD_STICK. */
++      { static int s_gi = -1; static double gi_from, gi_until, gi_per; static unsigned long long gi_t0;
++        if (s_gi < 0) { const char* e = getenv("PAD_GIRO"); s_gi = 0; gi_t0 = GetTickCount64();
++                        if (e && sscanf(e, "%lf,%lf,%lf", &gi_from, &gi_until, &gi_per) == 3 && gi_per > 0) s_gi = 1; }
++        if (s_gi) { const double now = pad_clock(gi_t0);
++          if (now >= gi_from && now < gi_until) { const double ang = 6.283185307179586 * fmod(now - gi_from, gi_per) / gi_per;
++            hs->analog_lx = (unsigned char)(128 + 127 * cos(ang)); hs->analog_ly = (unsigned char)(128 + 127 * sin(ang));
++            hs->connected = 1; } } }
+       /* PAD_SWEEP=<seconds per step>: walk the sticks through a fixed set of
+        * deflections instead of holding one. Guessing a single stick position and
+        * re-running costs ~5 minutes a try; a sweep answers "can input move the
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
 index 82ea66c6..6f848a4a 100644
 --- a/libs/spurs/cellSpurs.c
@@ -1145,7 +1222,7 @@ index 1fb1b120..f221397a 100644
          result == CELL_SAVEDATA_CBRESULT_OK_LAST_NOCONFIRM) return CELL_OK;
      if (result != CELL_SAVEDATA_CBRESULT_OK_NEXT) {
 diff --git a/libs/video/cellGcmSys.c b/libs/video/cellGcmSys.c
-index 298ee7de..3a1f3c2d 100644
+index 298ee7de..dcd56ffa 100644
 --- a/libs/video/cellGcmSys.c
 +++ b/libs/video/cellGcmSys.c
 @@ -78,6 +78,86 @@ static u32  s_flip_status = CELL_GCM_FLIP_STATUS_DONE;
@@ -1699,6 +1776,15 @@ index 298ee7de..3a1f3c2d 100644
      if (rsx_live_draw_enabled())
          rsx_live_draw_set_display_buffer(bufferId, 0, offset, pitch, width, height);
      if (rsx_draw_engine_enabled())
+@@ -3059,7 +3391,7 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
+           extern unsigned long long ps3_ms_now(void);
+           static unsigned long long n = 0, t0 = 0;
+           unsigned long long now = ps3_ms_now();
+-          if (!t0) t0 = now;
++          if (!t0) { t0 = now; fprintf(stderr, "[flip] t0 %llu ms (ps3_ms_now)%c", t0, 10); }
+           ++n;
+           if (n <= 400ull || (n % 10ull) == 0)
+               fprintf(stderr, "[flip] %llu at %llu ms%c", n, now - t0, 10);
 @@ -3102,6 +3434,7 @@ static s32 gcm_flip_request(u32 bufferId, int in_fifo)
      /* in_fifo: the flip sits in the command stream as a GCM_FLIP_MARKER, and
       * the drain does this half when it reaches it (see the 0xFEAD case). */
