@@ -268,6 +268,53 @@ python native\game\gow3_build.py --ps3recomp <ps3kit> --trabalho <trabalho> --sp
 
 ## Ponto de retomada (atualizado a cada pausa)
 
+**09/12/2026: série ak3 iniciada fora da ordem pela retomada automática, e a correção (reserva da tarefa).**
+
+O defeito:
+- A retomada agendada decidia se havia outra sessão trabalhando só pelos processos abertos (jogo, ninja, clang-cl)
+  e por logs recentes.
+- Às 17:21 ela checou no intervalo entre dois builds da sessão principal, não viu nada e assumiu.
+- Às 17:39 ela iniciou `ab_bench.sh 16 ak3 est10 esk3`, o A/B do sk3. Pela ordem do Celso, o sk3 vem por último e
+  nos dois cenários.
+- Ela também trocou os núcleos EDGE na pasta de build compartilhada para compilar o esk3 e depois os devolveu.
+- A sombra da sessão principal não pôde rodar porque o jogo estava ocupado.
+- O ak3 termina sem interrupção, com os resultados preservados e as condições registradas, mas não aprova o sk3
+  sozinho.
+
+A correção (só local, em `GOW3_trabalho/ferramentas/`):
+- `reserva.py` é o único ponto de controle: adquirir, renovar, liberar, consultar, tomar, executar e passar.
+- **Exclusividade:** bloqueio do sistema (`msvcrt.locking`) a cada operação curta, mais um token por aquisição; só
+  quem tem o token atual renova ou libera.
+- **Dono:** é um supervisor destacado. Ele renova só com sinal explícito da sessão (o processo do Claude segue vivo
+  depois do turno e não conta como atividade) ou com trabalho supervisionado vivo (PID e hora de início).
+- **Validade:** 30 min; o bloco dura no máximo 8 h, com passagem sem janela.
+- **Tomada:** só de reserva vencida, com supervisor, trabalhos e processos do GOW3 mortos; em dúvida, recusa.
+- **Controle do Celso:** reserva manual e arquivo `PAUSA`, que só o Celso remove; a fila oficial fica em `fila.md`.
+- **Scripts:** gow3_build.py, bench.sh, ab_bench.sh e cenas.sh recusam rodar sem o token. O gow3_build.py só exige
+  isso neste PC.
+- **Retomada agendada:** reescrita para passar pela reserva.
+- **Documentação:** `ferramentas/RESERVA.md`.
+- **Testes:** `ferramentas/teste_reserva.py`, em pasta isolada com prazos encurtados. Os nove pedidos (a)–(i) e
+  mais (j) passagem de bloco e (k) sessão encerrada. Resultado real (`logs/teste_reserva_v2.txt`): **12/12
+  passaram**:
+  - (a) build sem sinal da sessão: tomada recusada, a reserva segue válida;
+  - (b) série viva: recusada; vencida com a série viva: recusada por trabalho supervisionado vivo; com `ab_bench.sh`
+    na lista de processos: recusada;
+  - (c) vencida e sem processos: tomada, com de quem e o último passo registrados;
+  - (d) PAUSA: adquirir, tomar e executar recusam;
+  - (e) 8 aquisições simultâneas: exatamente 1 consegue;
+  - (f) token antigo: renovar e liberar recusados;
+  - (g) 18 s sem logs com validade de 6 s: a reserva continua válida;
+  - (h) dono cai no meio do build: vence pelo prazo, mas só é tomada depois que o build termina;
+  - (i) PAUSA durante a série: a rodada 2 termina e a 3 é recusada;
+  - (j) bloco vencido: etapa nova recusada; a passagem é recusada com trabalho vivo e aceita depois, sem a reserva
+    ficar ausente;
+  - (k) sessão sem sinal: o supervisor para e a reserva vence.
+- A primeira bateria (11/12) teve uma falha do próprio teste (d): ele esperava o código errado com PAUSA. A
+  expectativa foi corrigida, e o comportamento não mudou.
+- Ainda falta, antes de declarar a retomada corrigida: instalar a checagem nos scripts quando a série ak3 terminar
+  (sem editar scripts em uso) e testar uma execução agendada real.
+
 **08/12/2026: skinning da EDGE mais rápido — +1,49 q/s reais (medianas).** Núcleo só local, não publicado.
 - O skinning nativo limitava cada operando como o SPU. Agora faz as contas sem esses limites e, se algum resultado do
   par não for finito, refaz o par pelo caminho exato antes de gravar. `GOW3_EDGE_SKIN2=0` desliga.
