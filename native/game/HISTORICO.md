@@ -344,6 +344,29 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   ao mesmo tempo sobrescreviam a cópia uma da outra, o que explica as diferenças fora da faixa escrita. Desde 09/12
   17:24 os buffers são `_Thread_local` (est10). Eles só existem no caminho da conferência, não no cálculo de produção.
 
+**10/12/2026 (noite): janela de 60 s avaliada e reprovada; passagem automática de bloco na reserva.**
+- **Janela de 60 s (pedido do Celso):** com os mesmos pares e os mesmos registros brutos dos A/A, a janela de 60 s
+  (início dos ataques até +60 s, sem descarte) foi comparada com a de 120 s pelo critério fixado antes: menor
+  diferença detectável de no máximo 1,1 q/s em cada cenário, com o mesmo número de pares.
+  - horda: 0,98 q/s em 120 s, 1,22 q/s em 60 s;
+  - gaia (God): 0,85 q/s em 120 s, 1,19 q/s em 60 s.
+  Reprovada nos dois: o protocolo continua v1.4 (120 s). Para chegar a 1,1 q/s em 60 s seriam ~20 pares na horda e
+  ~19 no gaia. Encerrar a rodada logo depois dos 60 s é possível pelo tempo de execução; hoje cada rodada leva
+  ~209 s, e com 60 s levaria ~114 s na horda e ~149 s no gaia.
+- **Gaia em Titan:** três rodadas de conferência (cursor em Titan pela imagem, vida 200 aos 15,3 s, ataques aos
+  36,6 s, Kratos vivo nos 120 s) e A/A próprio de 16 pares com cache quente: −0,18 q/s (t −0,40); a menor diferença
+  detectável é 1,10 q/s. O A/A não detectou diferença sistemática nas condições testadas; isso não prova ausência de
+  viés. Nível 38,8 q/s, 1% low 23,6, p99 36,9 ms, 5,8 quadros ≥ 50 ms por rodada.
+  - Peso contra o Gaia em God (mesmo exe, cache quente; caracterização, não ganho): Titan +0,57 q/s (t 1,68), 1% low e
+    p99 iguais. Dentro da resolução do projeto, os dois são iguais; pela regra do Celso ("mais pesado ou igual"), o
+    Titan passa a ser o cenário principal do Gaia.
+  - A janela de 60 s também não passa em Titan (1,11 q/s).
+- **Reserva:** a série cc1 perdeu o par 16 porque o bloco de 8 h venceu no meio dela e a rodada seguinte foi
+  recusada. Correção: com uma série supervisionada viva, a passagem para o bloco novo acontece sozinha entre duas
+  rodadas, sem janela e sem trocar o token que a série recebeu; sem série viva continua exigindo a passagem manual.
+  Teste novo com uma série de 11 etapas atravessando o fim do bloco: 11 de 11 aceitas (a versão antiga parava na 4ª).
+  Bateria completa: 14 de 14.
+
 **10/12/2026: protocolo v1.4 e cache de shaders frio contra quente (série cc1).**
 - **Protocolo v1.4 (Celso):** nos dois cenários, a janela vai do início dos ataques até +120 s, sem descarte. As
   séries antigas da horda continuam como v1.3, e uma diferença entre protocolos não é ganho. O A/A da horda,
