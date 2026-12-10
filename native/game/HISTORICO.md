@@ -325,7 +325,8 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   nível carrega e o primeiro dano acontece nos mesmos tempos com variação de ±0,4 s. Não precisa de save congelado.
 - **Janela:** pelo Celso, os primeiros 10 s do combate são os mais pesados (cai abaixo de 30 q/s). No gaia, a
   medida vai do início dos ataques até +120 s, sem descarte. Fala e início do combate (0–30 s) são relatados à parte.
-- **A/A (16 pares por cenário, ABBA, alternados):** horda −0,27 q/s, gaia +0,18 q/s; nenhum viés. A menor
+- **A/A (16 pares por cenário, ABBA, alternados):** horda −0,27 q/s, gaia +0,18 q/s. O A/A não detectou diferença sistemática nas
+  condições testadas; isso não prova ausência de viés. A menor
   diferença que cada série detecta é 1,13 q/s na horda e 0,85 q/s no gaia.
 - **Gaia:** nível 38,7 q/s, 1% low 23,6, ~6 quadros ≥ 50 ms por rodada (~3 de compilação de shader). Fala 41,7 q/s;
   início do combate 36,0 q/s. A curva a cada 2 s mostra que o peso do início é do próprio jogo: depois dos
@@ -342,6 +343,36 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   cópias da conferência em buffers `static` comuns, compartilhados por todas as threads SPU. Duas threads conferindo
   ao mesmo tempo sobrescreviam a cópia uma da outra, o que explica as diferenças fora da faixa escrita. Desde 09/12
   17:24 os buffers são `_Thread_local` (est10). Eles só existem no caminho da conferência, não no cálculo de produção.
+
+**10/12/2026: protocolo v1.4 e cache de shaders frio contra quente (série cc1).**
+- **Protocolo v1.4 (Celso):** nos dois cenários, a janela vai do início dos ataques até +120 s, sem descarte. As
+  séries antigas da horda continuam como v1.3, e uma diferença entre protocolos não é ganho. O A/A da horda,
+  reanalisado na v1.4 com os mesmos registros brutos: −0,20 q/s (t −0,50); a menor diferença detectável é 0,98 q/s.
+- **Cache de shaders:** `PS3_SHADER_CACHE` liga o cache em disco do RPCS3. A cópia de referência foi enchida com
+  uma rodada de cada cenário e congelada com hash. Cada rodada restaura o cache: vazio (frio) ou a cópia (quente).
+  Os caches do driver de vídeo e do Windows não são zerados; a alternância ABBA equilibra os dois lados.
+- **cc1** (est10 nos dois lados, 15 pares por cenário; o par 16 foi recusado pela reserva porque o bloco de 8 h
+  venceu; nenhuma rodada inválida; a cópia de referência foi conferida intacta no fim):
+  - **horda, v1.4:** frio 38,32 q/s, 1% low 16,1, p99 41,7 ms, 20,5 quadros ≥ 50 ms por rodada; quente 38,06,
+    16,0, 41,7, 20,5. Diferença −0,25 (t −0,64);
+  - **gaia (God):** frio 37,67, 21,7, 38,3, 9,3; quente 38,27, 23,7, 37,4, 5,4. Diferença +0,60 (t 1,52), 1% low
+    +2,0 (t 2,15), abaixo do critério (t ≥ 2,5);
+  - na v1.3 a horda deu −0,82 (t −2,04), mas lá a amostra começa depois das compilações: no frio, em +18..+28 s; no
+    quente, em +10 s, incluindo a faixa pesada de +3 a +10 s. É diferença de janela, não de cache.
+- **Leitura:**
+  - O cache quente compila muito menos: os quadros lentos por shader caem de 7,6 para 0,3 por rodada na horda e de
+    3,1 para 0,1 no gaia.
+  - Melhora de q/s ou de regularidade não foi demonstrada: na horda ficou igual; no gaia há uma tendência a favor,
+    abaixo do critério.
+  - Os quadros ≥ 50 ms que sobram com o cache quente são eventos do jogo: a carga e a entrada da horda (~320 e ~260
+    ms logo depois do início dos ataques, em toda rodada) e trechos pesados de combate.
+  - A redução das compilações indica que shaders não explicam sozinhos o trecho pesado, mas ainda não identifica
+    qual parte do jogo limita esses segundos.
+- **Decisão:** a referência v1.4 e todas as comparações usam o cache quente nos dois lados; o frio fica como medida
+  à parte da primeira partida.
+- **Pior caso (Celso, 10/12):** o Gaia passa a ser medido em Novo Jogo na dificuldade mais alta disponível, Titan
+  (Chaos fica bloqueado num Novo Jogo). Antes de entrar nas comparações: três rodadas de conferência e um A/A
+  próprio de 16 pares.
 
 **08/12/2026: skinning da EDGE mais rápido — +1,49 q/s reais (medianas).** Núcleo só local, não publicado.
 - O skinning nativo limitava cada operando como o SPU. Agora faz as contas sem esses limites e, se algum resultado do

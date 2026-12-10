@@ -125,6 +125,9 @@ Quadros reais por segundo na mesma luta da fase inicial (1% low e quadros ≥ 50
 | 07/12/2026 | ~35,5 | não medido | não medido | runtime recompilado com perfil de execução (PGO) |
 | | | | | **Protocolo v1.3 a partir de 09/12: outra cena, outro roteiro e outra métrica. Os números abaixo não se comparam com os de cima.** |
 | 09/12/2026 | 38,97 | 23,1 | 8 | média de 32 rodadas do A/A (aa3) no benchmark atual: save congelado do combate da horda em Gaia, roteiro com guarda e giro. É a referência do protocolo v1.3, não um ganho |
+| | | | | **Protocolo v1.4 a partir de 10/12: janela inteira do combate (0 a 120 s, sem descarte), cache de shaders quente e dois cenários. Os números abaixo não se comparam com os de cima.** |
+| 10/12/2026 | 38,06 | 16,0 | 20,5 | horda de Gaia, cache quente: média de 15 rodadas da série cc1. Referência do protocolo v1.4, não um ganho |
+| 10/12/2026 | 38,27 | 23,7 | 5,4 | início de Gaia em Novo Jogo (dificuldade God), cache quente: média de 15 rodadas da série cc1. Referência do cenário, não um ganho |
 
 ### Sobre os números de FPS
 
@@ -137,7 +140,20 @@ aqueles números antigos.
 A medição anterior do RPCS3 na cena de referência deu ~22 FPS. Essa comparação precisa ser repetida
 nas mesmas condições sempre que for usada para avaliar uma versão nova.
 
-**Como medimos desde 09/12/2026.**
+**Como medimos desde 10/12/2026 (protocolo v1.4).** Muda em relação à v1.3, descrita logo abaixo:
+- **Dois cenários**, alternados a cada par e analisados separadamente (nunca comparados entre si):
+  - a horda de Gaia, do save congelado;
+  - o início de Gaia num Novo Jogo, de um caminho reproduzível pelo menu.
+  Uma mudança só conta como ganho se ganhar nos dois, ou com explicação de por que ganhou em um.
+- **Janela:** do início dos ataques até 120 s depois, sem descartar os primeiros segundos, que são os mais pesados.
+  No início de Gaia, a fala do Kratos e os primeiros 30 s do combate também são relatados à parte.
+- **Cache de shaders quente:** cada rodada, dos dois lados, começa de uma cópia congelada do cache (conferida por
+  hash). O cache frio é medido à parte, como "primeira partida". Os caches do driver de vídeo e do Windows não são
+  zerados entre rodadas; a alternância ABBA equilibra os dois lados.
+- **Toda tabela informa:** o estado do cache, a média, o 1% low, o p99 e o total de quadros ≥ 50 ms.
+- Uma diferença entre protocolos nunca é apresentada como ganho.
+
+**Como medimos de 09/12 a 10/12/2026 (protocolo v1.3).**
 - **Cena:** o benchmark principal é o combate com dezenas de mortos-vivos em Gaia, carregado sempre da mesma cópia
   congelada do save, com roteiro de guarda, ataques e giro do analógico, sem mexer em vida, dano ou lógica.
 - **Fonte dos números:** cada número sai dos intervalos entre os quadros reais apresentados, um por flip do jogo,
