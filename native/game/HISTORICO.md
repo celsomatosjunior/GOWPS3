@@ -319,6 +319,30 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   qualquer trabalho; pelo `reserva.py executar` o token chega ao filho (`GOW3_RESERVA_TOKEN`). Falta observar uma
   execução agendada que encontre a reserva válida e saia sem fazer nada.
 
+**10/12/2026: segundo cenário de medida (início de Gaia) e A/A nos dois cenários.**
+- **Cenário gaia_inicio:** Novo Jogo, com o X aos 15 s pulando só a cinemática dos deuses. A cena do Kratos
+  erguendo a espada (a fala) fica inteira, e depois vem o combate. O caminho é reproduzível: em três rodadas, o
+  nível carrega e o primeiro dano acontece nos mesmos tempos com variação de ±0,4 s. Não precisa de save congelado.
+- **Janela:** pelo Celso, os primeiros 10 s do combate são os mais pesados (cai abaixo de 30 q/s). No gaia, a
+  medida vai do início dos ataques até +120 s, sem descarte. Fala e início do combate (0–30 s) são relatados à parte.
+- **A/A (16 pares por cenário, ABBA, alternados):** horda −0,27 q/s, gaia +0,18 q/s; nenhum viés. A menor
+  diferença que cada série detecta é 1,13 q/s na horda e 0,85 q/s no gaia.
+- **Gaia:** nível 38,7 q/s, 1% low 23,6, ~6 quadros ≥ 50 ms por rodada (~3 de compilação de shader). Fala 41,7 q/s;
+  início do combate 36,0 q/s. A curva a cada 2 s mostra que o peso do início é do próprio jogo: depois dos
+  primeiros 4 s quase não há compilação de shader.
+
+**10/12/2026: resultado da série ak3 e sombra no combate.**
+- **ak3** (sk3 contra sk2, horda, ABBA, 15 pares válidos; o par 1 foi recusado porque o commit do GOWPS3 mudou no
+  meio do par): +0,53 q/s (t 1,09, 9 de 15 a favor; a menor diferença detectável é 1,2 q/s). **Inconclusivo.** As
+  caudas tendem a favor do sk3 (1% low +0,85, t 2,10; p99 −0,89 ms), mas nada passa do limiar. Não aprova o sk3, que
+  é refeito no fim, nos dois cenários.
+- **Sombra no combate (s4, est10, horda):** contagens finais 10E20 3.792.896, DD50 3.907.584, C168 1.335.296 e 9040
+  643.072 chamadas conferidas, todas com 0 diferentes. 9C48 e FA78 não aparecem nesta cena.
+- **As diferenças do DD50/C168 na s1 vinham da própria conferência, não do núcleo.** O est9 (usado na s1) guardava as
+  cópias da conferência em buffers `static` comuns, compartilhados por todas as threads SPU. Duas threads conferindo
+  ao mesmo tempo sobrescreviam a cópia uma da outra, o que explica as diferenças fora da faixa escrita. Desde 09/12
+  17:24 os buffers são `_Thread_local` (est10). Eles só existem no caminho da conferência, não no cálculo de produção.
+
 **08/12/2026: skinning da EDGE mais rápido — +1,49 q/s reais (medianas).** Núcleo só local, não publicado.
 - O skinning nativo limitava cada operando como o SPU. Agora faz as contas sem esses limites e, se algum resultado do
   par não for finito, refaz o par pelo caminho exato antes de gravar. `GOW3_EDGE_SKIN2=0` desliga.
