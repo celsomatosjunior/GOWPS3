@@ -312,8 +312,12 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   - (k) sessão sem sinal: o supervisor para e a reserva vence.
 - A primeira bateria (11/12) teve uma falha do próprio teste (d): ele esperava o código errado com PAUSA. A
   expectativa foi corrigida, e o comportamento não mudou.
-- Ainda falta, antes de declarar a retomada corrigida: instalar a checagem nos scripts quando a série ak3 terminar
-  (sem editar scripts em uso) e testar uma execução agendada real.
+- 10/12: o `renovar` aceitava uma reserva vencida (achado na volta de uma ausência de ~5 h); agora recusa e reinicia
+  o supervisor se ele caiu (teste (l)).
+- 10/12 ~12h30 (execução agendada real): a retomada achou a reserva vencida desde 03:48, tomou-a pelo `tomar` e
+  instalou a checagem: `gow3_build.py`, `bench.sh`, `ab_bench.sh` e `cenas.sh` sem token saem com código 7 antes de
+  qualquer trabalho; pelo `reserva.py executar` o token chega ao filho (`GOW3_RESERVA_TOKEN`). Falta observar uma
+  execução agendada que encontre a reserva válida e saia sem fazer nada.
 
 **08/12/2026: skinning da EDGE mais rápido — +1,49 q/s reais (medianas).** Núcleo só local, não publicado.
 - O skinning nativo limitava cada operando como o SPU. Agora faz as contas sem esses limites e, se algum resultado do

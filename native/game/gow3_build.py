@@ -1236,6 +1236,16 @@ def main() -> int:
                     help="SIMD do host no código SPU traduzido: avx2 (padrão, com FMA3) ou sse41 (CPUs sem AVX2)")
     ap.add_argument("--spu-dir", help="SPU_DIR já montada (programas SPU e policy modules recompilados por fora)")
     args = ap.parse_args()
+    # Reserva da tarefa (só no PC do projeto: Projetos/GOW3_trabalho/ferramentas/reserva.py ao lado do checkout; o CI e
+    # outros usuários não têm esse arquivo e não são afetados): sem o GOW3_RESERVA_TOKEN da reserva atual, recusa.
+    reserva = HERE.parents[2] / "GOW3_trabalho" / "ferramentas" / "reserva.py"
+    if reserva.is_file():
+        rc = subprocess.run([sys.executable, str(reserva), "consultar", "--token", os.environ.get("GOW3_RESERVA_TOKEN", ""),
+                             "--etapa"]).returncode
+        if rc:
+            print("RECUSADO: gow3_build.py sem a reserva da tarefa (GOW3_RESERVA_TOKEN), ou com PAUSA / bloco vencido. "
+                  "Rode por: python GOW3_trabalho/ferramentas/reserva.py executar --token <token> -- ...")
+            return 7
     if not args.elf and not args.jogo:
         ap.error("indique --jogo ou --elf")
     work = Path(args.trabalho).resolve()
