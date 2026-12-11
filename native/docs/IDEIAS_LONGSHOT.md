@@ -117,7 +117,7 @@ mediana, p99 e quadros de 50 ms ou mais ("travadinha visível"). O veredito de e
 
 **No GOW3.** O `gow3_build.py` já tem passos, `estado.json` e "PAROU / TUDO CERTO". Faltam: o JSON de progresso por
 etapa, a troca atômica do exe (hoje o build escreve direto em `build/`), a trava contra dois builds e o
-cancelamento seguro. Detalhes no PLANO_BUILDER.md.
+cancelamento seguro. Detalhes no PLANO_BUILDER.md (hoje [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md)).
 
 ## 5. Diagnóstico, driver e pacote de logs
 
@@ -154,4 +154,22 @@ cancelamento seguro. Detalhes no PLANO_BUILDER.md.
 
 1. Métricas por quadro e o conjunto de cenas (itens 2 e 3 do plano): em curso.
 2. A/B dentro da execução com os ganchos EDGE (item 4): depois do A/A entre execuções, para comparar os dois.
-3. Builder (item 5): só no papel, em `PLANO_BUILDER.md`.
+3. Builder (item 5): só no papel, em `PLANO_BUILDER.md` (hoje [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md)).
+
+---
+
+## Resultado do que foi experimentado (atualizado em 11/12/2026)
+
+O estudo acima é de 09/12/2026 e fica como estava, com as estimativas da época. O que aconteceu com cada ideia:
+
+| Ideia | Resultado |
+|---|---|
+| Aquecimento por evento de shader e recusa por ambiente | Feitos na v1.3 (09/12). A recusa por ambiente continua; o aquecimento foi substituído na v1.4 (10/12) pela janela sem descarte e pelo cache de shaders quente |
+| Quadros ≥ 50 ms e 1% low | Feitos (09/12); em todas as tabelas |
+| Relógio de alta resolução por quadro | Feito: o relógio antigo andava em degraus de ~15,6 ms |
+| A/B dentro da mesma execução (ganchos EDGE) | Feito. A/A interno +0,1%; A/B +2,8%, inconclusivo. A eficiência (~40 min contra ~2 h de pares) é projeção, não confirmada |
+| Cenas reproduzíveis | Feitas: horda e início de Gaia. A janela de 60 s foi testada e reprovada; fica a de 120 s |
+| Geração incremental | Feita: um build de 5 min caiu para 1 min 42 s (medido uma vez) |
+| Builder, progresso, cancelamento, pacote de logs | No papel, em [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md) |
+
+O protocolo atual está em [MEDICOES.md](MEDICOES.md).

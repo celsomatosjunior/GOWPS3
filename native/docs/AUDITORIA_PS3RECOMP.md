@@ -1,5 +1,7 @@
 # Auditoria: ps3recomp e ports de referência (GOW3 PS3 NATIVE)
 
+> Documento datado (15/10/2026). O estado atual está em [ESTADO_ATUAL.md](ESTADO_ATUAL.md).
+
 **Data:** 15/10/2026. Tudo o que está marcado como **verificado** foi executado nesta máquina ou no GitHub Actions. O que está marcado como **declarado** vem da documentação dos projetos e não foi verificado.
 
 ## Projetos analisados

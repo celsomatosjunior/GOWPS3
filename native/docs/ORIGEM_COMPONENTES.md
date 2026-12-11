@@ -13,12 +13,28 @@ Nos arquivos copiados ou adaptados, um comentário acrescenta a origem e as muda
 O que entra aqui são componentes incorporados. O ps3kit original completo não é republicado como espelho nem
 como projeto independente.
 
-## Licença do resultado
+## Licenças
 
-- O ps3recomp e o GOWPS3 são MIT.
-- A pasta `gpu/` do ps3recomp contém o RSX do RPCS3, que é **GPL-2.0**. Ela e todo executável que a liga (o GOW3
-  nativo com a ponte do RSX, o padrão desde 13/11) ficam sob GPL-2.0.
-- Sem a ponte (com `PS3_RSX=live`, o live draw), o resto continua MIT. Ver `gpu/README.md`.
+### Do código-fonte
+
+| Código | Licença | Conferência |
+|---|---|---|
+| GOWPS3 (este repositório) | **GPL-2.0-only** | `LICENSE` da raiz |
+| ps3recomp | MIT | `LICENSE` no commit 4e8f3ca8, reconferido em 11/12/2026 |
+| `gpu/rsx` e `gpu/Emu` (RSX do RPCS3) | GPL-2.0 | conferida em 17/11/2026 (RPCS3 1b336f41f) |
+| O resto de `gpu/` (ponte do ps3kit) | GPL-2.0, como declara o `gpu/README.md` da origem | conferida em 17/11/2026 (ps3kit 2e972569); repositório privado, não reconferido em 11/12 |
+| ps3kit fora de `gpu/` | MIT (`LICENSE` de sp00nznet) | conferida em 17/11/2026; repositório privado, não reconferido em 11/12 |
+| gow-ascension-pc (otavix010) | MIT | `LICENSE` no commit 5370a01, reconferido em 11/12/2026 |
+| gow-ascension-pc (arnaldolima1) | MIT | `LICENSE` em 9a4bffe (10/11/2026), reconferido em 11/12/2026 |
+| ascension-native | sem arquivo de licença registrado; uso autorizado pelo Arnaldo Lima em 12/11/2026 | registrado em 17/11/2026 (commit 8157f09); repositório privado, não reconferido em 11/12. Só usado localmente (tabela "Só local") |
+
+### Do executável
+
+- O que define a obrigação é o que está **ligado** ao executável. O `GOW3Native.exe` liga a ponte (`gpu/`) e, por
+  isso, é distribuído sob GPL-2.0, qualquer que seja o renderizador escolhido ao rodar (`PS3_RSX=live` muda só o que
+  é usado, não o que está ligado).
+- Um executável compilado sem a ponte não ligaria o código do RPCS3; mesmo assim, contém o código do GOWPS3,
+  GPL-2.0-only.
 
 ## Componentes
 

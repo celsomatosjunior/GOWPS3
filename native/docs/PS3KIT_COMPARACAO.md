@@ -1,5 +1,7 @@
 # ps3kit × GOW3 Native (ps3recomp v0.18 + `native/ps3recomp-gow3.patch`)
 
+> Documento datado (29/10/2026). O estado atual está em [ESTADO_ATUAL.md](ESTADO_ATUAL.md).
+
 Comparação feita em 29/10/2026 sobre um clone local do ps3kit (`arnaldolima1/ps3kit`, ramo padrão, commit
 `a6032d51`, 2.259 commits), autorizada pelo autor. O ps3kit é privado: este relatório só descreve, cita
 nomes de arquivo e função e não traz código dele.

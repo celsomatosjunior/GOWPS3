@@ -1,5 +1,7 @@
 # Pesquisa do ecossistema de recompilação (outubro de 2026)
 
+> Documento datado (outubro de 2026). O estado atual está em [ESTADO_ATUAL.md](ESTADO_ATUAL.md).
+
 Levantamento feito antes da etapa seguinte do GOW3 PS3 Native: projetos públicos que
 recompilam jogos de PS3 (ou ports nativos parecidos), o que cada um resolveu e o que dá para
 aproveitar. Os repositórios foram clonados e lidos; os vídeos indicados pelo usuário só puderam
