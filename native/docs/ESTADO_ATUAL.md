@@ -32,7 +32,8 @@ Protocolo v1.4, cache de shaders quente, executável de referência. São refer�
 
 - Desde 11/12/2026 a rodada da horda dura 170 s; a janela medida é a mesma (120 s).
 - O Gaia em Titan (38,83 / 23,6 / 36,9 / 5,8; A/A aa5t, 10/12) fica guardado como referência e não é usado nas
-  séries novas (ordem do Celso, 11/12/2026).
+  séries novas (ordem do Celso, 11/12/2026). Contra o God deu +0,57 q/s (t 1,68): não mostrou diferença detectável
+  nas condições testadas, o que não prova que os dois pesem igual.
 - O RPCS3 fez ~22 q/s na luta de referência antiga (05 e 11/11/2026). A comparação precisa ser refeita no mesmo
   cenário e com o PC livre antes de ser usada de novo.
 
@@ -72,7 +73,7 @@ P1 = `vperm` por PSHUFB (ps3recomp, ramo `vperm-sse`); P2 = núcleo nativo das f
 
 | Etapa | Situação em 11/12/2026 | Evidência |
 |---|---|---|
-| Exatidão sintética | feita | P1: 4 milhões de casos iguais; P2: 160.000 comparações iguais; gancho nos 3 modos igual ao traduzido |
+| Exatidão sintética | feita | P1: 4 milhões de casos sem diferença; P2: 160.000 comparações sem diferença; gancho nos 3 modos sem diferença do traduzido em 40.000 casos |
 | Build com o gancho conferido | feito, 18:02 | exe `epa1`, sha256 `9350c9fb…`; gancho presente no texto com registradores locais |
 | Sombra na horda | feita, 0 diferenças | P1: 272,6 milhões de chamadas; P2: 360 mil chamadas |
 | Sombra no Gaia/God | feita, 0 diferenças | P1: 352,3 milhões; P2: 414 mil chamadas |

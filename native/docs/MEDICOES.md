@@ -12,7 +12,7 @@ Máquina de medida: Ryzen 9 5950X, Radeon RX 9070 XT.
 |---|---|---|---|
 | **Gaia, horda** | autosave "Gaia" (dificuldade God) de uma cópia congelada (manifesto SHA-256, somente leitura), restaurada antes de cada rodada | 170 s (desde 11/12/2026; antes 200 s) | principal |
 | **Gaia, início** | Novo Jogo em God por um caminho fixo no menu (X aos 3/7/15 s); vida 200 marca o nível carregado | 200 s | principal |
-| Gaia, início em Titan | igual, na dificuldade Titan | 200 s | referência guardada (10–11/12/2026); fora das séries novas |
+| Gaia, início em Titan | o mesmo caminho, na dificuldade Titan | 200 s | referência guardada (10–11/12/2026); fora das séries novas |
 
 - **Roteiro:** bloqueio periódico (L1), ataques roteirizados e giro do analógico, disparados pelo sinal de início do
   combate. Nada mexe em vida, dano ou lógica do jogo.
@@ -45,7 +45,7 @@ Todas saem dos intervalos entre quadros reais apresentados (um por flip do jogo,
 - **A/B:** 16 pares em ordem ABBA, alternando os dois cenários a cada par (`ab_dois.sh`). Cada cenário é analisado
   sozinho; nunca se compara um cenário com o outro.
 - **Critério de aprovação:** t pareado da média ≥ 2,5 e diferença > 0. Uma mudança conta como ganho se ganhar nos
-  dois cenários ou, ganhando em um, com explicação e sem regressão relevante no outro. Ganho num cenário só é
+  dois cenários ou, ganhando em um, com explicação e sem regressão relevante detectada no outro. Ganho num cenário só é
   "resultado específico": registrado, sem ligar globalmente nem descartar.
 - **A/A** (mesmo exe dos dois lados) mede o ruído. Menor diferença detectável com 16 pares: ~0,98 q/s na horda e
   ~0,85 no Gaia/God (10/12/2026). Redação obrigatória: o A/A "não detectou diferença sistemática nas condições
@@ -54,7 +54,8 @@ Todas saem dos intervalos entre quadros reais apresentados (um por flip do jogo,
   carga externa (`maq_outros.py`, máximo de "outros" > 4) ou tem ambiente diferente do plano. Pares inválidos são
   repetidos no fim, até 4 por cenário. As séries não são ampliadas depois de começar.
 - **Exatidão antes do A/B:** mudança no tradutor SPU → gravação e reprodução de jobs (`SPU_JOBCAP`/`SPU_JOBREPLAY`)
-  com DMAs iguais; núcleo nativo → modo sombra no jogo com 0 diferenças.
+  com os DMAs sem diferença; núcleo nativo → modo sombra no jogo com 0 diferenças e chamadas > 0. "Nenhuma diferença
+  detectada" vale só para os casos e chamadas conferidos; não prova igualdade em geral.
 - **Integração no padrão:** depois do A/B aprovado, 30 inicializações, teste de 1.200 s, saves e imagem.
 
 ## 5. Pacote por acúmulo (autorização do Celso, 11/12/2026)
@@ -104,7 +105,7 @@ Nos 0–30 s do combate a média fica em ~36 q/s, contra 39–42 depois (curva d
 - A janela de 60 s foi avaliada em 10/12/2026 e reprovada (menor diferença detectável 1,22 na horda e 1,19 no Gaia
   com 16 pares, acima do limite de 1,1).
 - Na v1.3, frio x quente não era comparável na horda: as compilações empurravam o início da amostra para +23..+28 s
-  no frio. Na v1.4 a janela é igual nos dois.
+  no frio. Na v1.4 a janela é a mesma nos dois.
 
 ## 8. Medições invalidadas ou enganosas (registro)
 

@@ -26,6 +26,9 @@ especificação do `--spu-pic`, a lista de funções do PPU e o perfil do PGO. E
 
 ## Implementado
 
+Cada resultado foi medido numa data, sobre a base de então. Os valores não se somam e não valem igual sobre a base
+de hoje.
+
 | Item | Desde | Comando | Resultado medido |
 |---|---|---|---|
 | Sementes dos módulos de job | 02/12/2026 | `--passos sementes`, depois `projeto,compilar` | 1,88 → 18,55 q/s reais (02/12, sem executor nem ganchos) |

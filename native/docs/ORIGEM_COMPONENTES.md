@@ -27,8 +27,12 @@ continua MIT". As duas afirmações estavam erradas.]
   publicados aqui.
 - **`gpu/` do ps3recomp** (RSX do RPCS3, trazido pelo ps3kit): **GPL-2.0**.
 - **ps3kit fora de `gpu/`**: MIT.
-- **gow-ascension-pc** (otavix010) e componentes do Arnaldo Lima fora de `gpu/`: MIT, conforme o commit de origem
-  de cada um (tabela abaixo).
+- **gow-ascension-pc** (otavix010; e o do Arnaldo Lima, commit 9a4bffe): MIT, conforme o `LICENSE` do commit de
+  origem.
+- **ascension-native** (Arnaldo Lima, privado): **sem arquivo de licença**. Conferido em 11/12/2026 no commit de
+  origem `8157f09` e no mais recente do clone (`c41a09c`): sem `LICENSE`, sem aviso no README e sem cabeçalho de
+  licença em `render/geometry/indices.c`. O uso se apoia só na autorização do Arnaldo (12/11/2026). O componente
+  derivado dele fica só local (seção "Só local" abaixo); publicá-lo depende de uma licença explícita.
 
 **Licença do executável distribuído:** o que é ligado ao executável define a obrigação, não o renderizador escolhido
 ao rodar.
