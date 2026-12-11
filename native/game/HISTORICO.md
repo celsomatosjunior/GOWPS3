@@ -344,6 +344,17 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   ao mesmo tempo sobrescreviam a cópia uma da outra, o que explica as diferenças fora da faixa escrita. Desde 09/12
   17:24 os buffers são `_Thread_local` (est10). Eles só existem no caminho da conferência, não no cálculo de produção.
 
+**11/12/2026 (madrugada): sk3 e o pacote sk3 + runtime AVX2 sem ganho; sensibilidade no Gaia em Titan.**
+- **sk3 sozinho contra o padrão** (16 pares, cache quente, horda e Gaia em Titan): +0,10 q/s na horda (t 0,30) e
+  +0,32 no Gaia (t 0,82). Sem ganho pelo critério (t ≥ 2,5 nos dois cenários).
+- **Pacote sk3 + runtime com AVX2:** −0,44 q/s na horda (t −1,48) e −0,12 no Gaia (t −0,33). Sem ganho. O 1% low
+  da horda subiu 0,9 (t 2,55), mas só nesse cenário: registrado, não adotado. Uma rodada não carregou o save (o
+  roteiro de teclas falhou); o par foi refeito no fim na mesma ordem.
+- **Sensibilidade por workload no Gaia em Titan** (+2 µs por transferência de memória da workload, 4 pares): a
+  workload que mais cresce no início do combate (wid 6) não mexe no quadro; a RenderJobs (wid 7) tira ~18% em
+  qualquer trecho, no início e depois. Nenhuma workload das SPUs explica sozinha o trecho pesado; o candidato que
+  sobra é o lado PPU/RSX (indicação, não prova). O padrão continua o mesmo.
+
 **10/12/2026 (noite): janela de 60 s avaliada e reprovada; passagem automática de bloco na reserva.**
 - **Janela de 60 s (pedido do Celso):** com os mesmos pares e os mesmos registros brutos dos A/A, a janela de 60 s
   (início dos ataques até +60 s, sem descarte) foi comparada com a de 120 s pelo critério fixado antes: menor
