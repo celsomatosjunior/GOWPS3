@@ -344,6 +344,18 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   ao mesmo tempo sobrescreviam a cópia uma da outra, o que explica as diferenças fora da faixa escrita. Desde 09/12
   17:24 os buffers são `_Thread_local` (est10). Eles só existem no caminho da conferência, não no cálculo de produção.
 
+**11/12/2026 (manhã): o trecho pesado do início do combate é trabalho do PPU; vperm por PSHUFB sem ganho.**
+- **PPU no caminho crítico no início do combate (Gaia em Titan):** com 3 ms a mais por quadro na thread principal,
+  os 30 s iniciais caem de 35,8 para 32,6 q/s (t −6,95), exatamente a queda de um caminho crítico inteiro; na
+  janela toda a queda é menor (−1,65). Um A/A do mesmo exe à parte deu +0,23 nesse trecho. O mesmo atraso no lado
+  do RSX ficou inconclusivo, porque a sonda atrasa o evento em que os quadros são contados.
+- **O que cresce:** no perfil da thread principal, o giro de espera pelas SPUs pesa igual antes e depois (~36%);
+  crescem três funções do jogo (func_00293A88, 00293BF0, 00247E5C), de ~0,45 para ~2,1 ms por quadro, quase toda a
+  diferença de quadro do trecho. As duas primeiras são um laço de teste por triângulo (provável colisão).
+- **vperm por PSHUFB** (o tradutor gerava cada vperm como laço de 16 bytes; a forma nova dá os mesmos bytes em 4
+  milhões de casos de teste): +0,88 q/s na horda (t 2,30) e +0,07 no Gaia (t 0,18), sem mudança no início do
+  combate. Sem ganho pelo critério; ramo local, não integrado.
+
 **11/12/2026 (madrugada): sk3 e o pacote sk3 + runtime AVX2 sem ganho; sensibilidade no Gaia em Titan.**
 - **sk3 sozinho contra o padrão** (16 pares, cache quente, horda e Gaia em Titan): +0,10 q/s na horda (t 0,30) e
   +0,32 no Gaia (t 0,82). Sem ganho pelo critério (t ≥ 2,5 nos dois cenários).
