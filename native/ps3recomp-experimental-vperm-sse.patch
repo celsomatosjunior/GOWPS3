@@ -1,0 +1,56 @@
+diff --git a/runtime/ppu/ppu_vmx.h b/runtime/ppu/ppu_vmx.h
+index e3648aed..e229824b 100644
+--- a/runtime/ppu/ppu_vmx.h
++++ b/runtime/ppu/ppu_vmx.h
+@@ -472,6 +472,29 @@ VMX_INL uint32_t vmx_vcmpbfp(VMX_D, VMX_A, VMX_B) { VMX_ARGS_PREP; int inb = 1;
+         uint32_t v = (!(x <= y) ? 0x80000000u : 0) | (!(x >= -y) ? 0x40000000u : 0);
+         inb &= v == 0; vmx_sw(r, i, v); } VMX_OUT; return (uint32_t)(inb << 1); }
+ 
++/* vperm as the lifter emits it: d[i] = (c[i] & 0x1F) < 16 ? a[c[i] & 15] : b[(c[i] & 0x1F) - 16], on the 16 bytes
++ * as stored in ppu_context.vr. With SSE4.1 that is two PSHUFB on the low 4 bits of the index and a byte select on
++ * bit 4 -- the same 16 bytes for every a, b, c (checked against the byte loop on 4 million random cases, d equal to
++ * a, b or c included: all three are read before d is written). The byte loop used to be emitted inline at every
++ * vperm; God of War III's collision loops run ~9 of them per triangle. */
++#if defined(__SSE4_1__)
++#include <immintrin.h>
++static inline void ppu_vperm(void* d, const void* a, const void* b, const void* c) {
++    const __m128i va = _mm_loadu_si128((const __m128i*)a), vb = _mm_loadu_si128((const __m128i*)b);
++    const __m128i vc = _mm_loadu_si128((const __m128i*)c);
++    const __m128i ix = _mm_and_si128(vc, _mm_set1_epi8(0x0F));
++    const __m128i hi = _mm_cmpeq_epi8(_mm_and_si128(vc, _mm_set1_epi8(0x10)), _mm_set1_epi8(0x10));
++    _mm_storeu_si128((__m128i*)d, _mm_blendv_epi8(_mm_shuffle_epi8(va, ix), _mm_shuffle_epi8(vb, ix), hi));
++}
++#else
++static inline void ppu_vperm(void* d, const void* a, const void* b, const void* c) {
++    const uint8_t* pa = (const uint8_t*)a; const uint8_t* pb = (const uint8_t*)b; const uint8_t* pc = (const uint8_t*)c;
++    uint8_t tmp[16];
++    for (int i = 0; i < 16; i++) { uint8_t sel = pc[i] & 0x1F; tmp[i] = (sel < 16) ? pa[sel] : pb[sel - 16]; }
++    memcpy(d, tmp, 16);
++}
++#endif
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/tools/ppu_lifter.py b/tools/ppu_lifter.py
+index 66c92621..85047a25 100644
+--- a/tools/ppu_lifter.py
++++ b/tools/ppu_lifter.py
+@@ -3048,15 +3048,8 @@ class PPULifter:
+             va = int(ops[1][1:])
+             vb = int(ops[2][1:])
+             vc = int(ops[3][1:])
+-            return (f"{{ uint8_t* a = (uint8_t*)&ctx->vr[{va}]; "
+-                    f"uint8_t* b = (uint8_t*)&ctx->vr[{vb}]; "
+-                    f"uint8_t* c = (uint8_t*)&ctx->vr[{vc}]; "
+-                    f"uint8_t* d = (uint8_t*)&ctx->vr[{vd}]; "
+-                    f"uint8_t tmp[16]; "
+-                    f"for (int i = 0; i < 16; i++) {{ "
+-                    f"uint8_t sel = c[i] & 0x1F; "
+-                    f"tmp[i] = (sel < 16) ? a[sel] : b[sel - 16]; }} "
+-                    f"memcpy(d, tmp, 16); }}")
++            # ppu_vperm (runtime/ppu/ppu_vmx.h): PSHUFB form with SSE4.1, the old byte loop otherwise; same bytes
++            return f"ppu_vperm(&ctx->vr[{vd}], &ctx->vr[{va}], &ctx->vr[{vb}], &ctx->vr[{vc}]);"
+ 
+         # VMX splat (vspltw, vsplth, vspltb) — duplicate one element across vector
+         if mn == "vspltw":

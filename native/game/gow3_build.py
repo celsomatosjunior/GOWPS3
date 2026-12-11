@@ -672,6 +672,11 @@ def spu_simd(args, cm: Path):
         cm.write_text(cm.read_text(encoding="utf-8") + "\n# GOW3: PGO do runtime\n"
                       f'target_compile_options(ps3recomp_runtime PRIVATE "{rtf}" "-Wno-profile-instr-unprofiled" '
                       '"-Wno-profile-instr-out-of-date")\n' + extra, encoding="utf-8")
+    # --runtime-opt: opções extras do compilador só para a biblioteca do runtime (ex.: -mavx2)
+    if args.runtime_opt:
+        lista = " ".join(f'"{o}"' for o in args.runtime_opt.split(";") if o)
+        cm.write_text(cm.read_text(encoding="utf-8") + "\n# GOW3: opções extras do runtime\n"
+                      f"target_compile_options(ps3recomp_runtime PRIVATE {lista})\n", encoding="utf-8")
 
 
 def use_gow3_rsx(proj: Path, cm: Path):
@@ -1230,6 +1235,8 @@ def main() -> int:
                     help="código PPU traduzido sem -mavx2 -mfma (sem o caminho rápido de float do VMX)")
     ap.add_argument("--runtime-pgo", default="",
                     help="PGO da biblioteca do runtime: 'gerar' instrumenta; um arquivo .profdata compila com o perfil")
+    ap.add_argument("--runtime-opt", default="",
+                    help="opções extras do compilador para a biblioteca do runtime, separadas por ';' (use --runtime-opt=...)")
     ap.add_argument("--ppu-pgo", default="",
                     help="PGO do código PPU traduzido: 'gerar' instrumenta; um arquivo .profdata compila com o perfil")
     ap.add_argument("--spu-simd", choices=["avx2", "sse41"], default="avx2",
