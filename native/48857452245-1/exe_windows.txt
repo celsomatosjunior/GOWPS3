@@ -1,0 +1,6 @@
+arquivo: ppu_diff_lifted.exe  tamanho: 209408  sha256: EE816077FCB605F902BF8F2426A573CDAC890D9A05BFB195FE34B186BCB37164
+
+            8664 machine (x64)
+            6.00 subsystem version
+               3 subsystem (Windows CUI)
+
