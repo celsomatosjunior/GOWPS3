@@ -2539,3 +2539,63 @@ passo `rodar` mostra onde. Isso é o começo, não o fim.
 
 Nada do que é gerado (código traduzido, executável, logs com endereços do jogo) deve ir para o GitHub:
 a guarda do repositório (`native/tools/check_no_game_data.py`) bloqueia.
+
+## Trechos movidos do LEIA-ME (11/12/2026)
+
+### Estado atual do LEIA-ME em 11/12/2026 (movido para cá em 11/12/2026; o estado vigente está em ../docs/ESTADO_ATUAL.md)
+
+- **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s
+  rodam sem travar (parte em combate; depois o Kratos morre e o teste segue na tela de morte). Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
+  continuar depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
+- **Velocidade:** ~35,5 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
+  mesma cena (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
+  - Ganhos de 02–03/12: DMAs das tarefas do MLAA de volta (`SPU_DMA_PROT_OK`, +3,7 q/s), RenderJobs e
+    BatchJobList em até 2 SPUs (+1,3), fusão de laços SPU (+0,6), AVX2/FMA no PPU (+2,9), sementes dos desvios
+    que falhavam (+0,7) e entrada enxuta do desvio indireto SPU (`SPU_IB_LEAN`, +0,6).
+  - 04/12: o módulo SPU independente de posição da `BatchJobList` (copiado pelo job para um endereço
+    diferente da LS a cada vez, por isso interpretado) traduzido por `--spu-pic` (ps3recomp `tools/spu_pic_lift.py`):
+    +2,2 a +3,1 q/s. A especificação do módulo (endereço no EBOOT e faixas das funções) é local, como as listas de
+    laços; sem ela o build não gera o `spu_pic.c` e o jogo roda como antes.
+  - 06/12: a instância SPURS "Little" (wid 2 SysMisc e wid 6) com 2 SPUs (`SPURS_NSPUS=Little:2`, padrão no
+    `rodar`; vazio desliga): o PPU esperava um lote da wid 2 antes de publicar a `ModelServerPrep`. +1,96 q/s.
+  - 06/12 (noite): VMX de ponto flutuante do PPU em SSE (ps3recomp `ppu_vmx.h`, bit a bit igual; teste
+    `tests/test_vmx_fast.c`) + RenderJobs em até 3 SPUs (`7:3`): +0,86 q/s em 16 pares (cada um sozinho, ~0).
+  - 07/12: comparações e conversões de ponto flutuante do SPU pelas instruções do PC (`SPU_FCMP_HOST`, `SPU_CFL_CVT`)
+    + registradores do PPU em locais em 337 funções (lista local; antes 58): +0,61 q/s em 16 pares, medidos juntos
+    (sem a lista, só a primeira parte: +0,41, inconclusivo).
+  - 07/12 (tarde): PGO do runtime (`--runtime-pgo`, opcional; o perfil é local): +1,11 q/s em 16 pares.
+  - Teste de sensibilidade de 07/12 (cada lista desacelerada de propósito, 3 rodadas): a EDGE é a que mais pesa no
+    quadro, seguida da cadeia serial da `ModelServerPrep` (wid 4). Dividir a wid 4 entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
+  - 09–11/12: protocolo de medida v1.4 (dois cenários de Gaia, horda e início em Novo Jogo, janela de 120 s sem
+    descarte, cache de shaders quente): ~38–39 q/s reais nos dois. O sk3, o runtime com AVX2 e o `vperm` por PSHUFB
+    não mostraram ganho. Nos 30 s iniciais do combate o limite é a thread principal do PPU (três funções do jogo).
+    O `PAD_FILE` aceita linhas de analógico (`S lx ly rx ry n`), para o guia da campanha.
+- **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
+
+### Seção "Medida" do LEIA-ME em 11/12/2026 (movida para cá; o protocolo vigente está em ../docs/MEDICOES.md)
+
+- **Benchmark principal (regra do projeto desde 09/12/2026):** o autosave de Gaia que leva direto ao combate com
+  dezenas de mortos-vivos. É o padrão de desempenho até o fim do projeto; todos os A/B usam o mesmo roteiro, as
+  mesmas configurações e os mesmos critérios.
+  - Guarde uma cópia congelada desse save, identificada (manifesto SHA-256) e somente leitura. Antes de **cada**
+    rodada, confira o manifesto e restaure dela a cópia de trabalho dos saves. Nunca grave na referência nem nos
+    saves originais.
+  - Roteiro: menu → Carregar → autosave; bloqueio periódico (L1) e ataques roteirizados, sem mexer em vida, dano ou
+    lógica do jogo. Só as janelas em combate entram na conta, separadas por sinais verificáveis (vida do Kratos lida
+    da memória, marcas do roteiro), não por um limite de q/s.
+  - Referência inicial desta cena: ~37,5 q/s reais (08/12/2026). Não compare esse número com medidas de outros
+    cenários. Pela avaliação de quem joga, é a cena mais pesada do jogo; isso é uma indicação, não uma comparação
+    medida em todas as fases.
+  - Os outros saves servem para testes rápidos (pelo menos 15 s de jogo depois de carregar: a área abre, responde aos
+    comandos, imagem certa, sem falha evidente; se houver problema, o caso é registrado e testado mais a fundo). Eles
+    não substituem a validação de progressão ou de estabilidade, e as decisões de desempenho saem só do benchmark.
+- **Quadros reais:** use os flips do GCM (`[flip]`) ou o título da janela com a ponte. O `[fps]` antigo do live
+  draw conta cada quadro duas vezes.
+- **Velocidade do EDGE:** `SPURS_PM_STATS=10` mais o resumo `us/job(60s)`. O ruído é de ±0,7 us/job por execução.
+  Compare sempre execuções alternadas, 12+12.
+- **Exatidão de uma mudança no tradutor:**
+  1. Grave os jobs com `SPU_JOBCAP`.
+  2. Reproduza com `SPU_JOBREPLAY=<captura>,3,0,512` e `SPU_JOBREPLAY_CODE=<ea:tam:...>`.
+  3. Compare os DMAs gravados (devem ser iguais) antes de qualquer A/B no jogo.
+- **Mudanças de uma lista que não é EDGE** (por exemplo a fusão da folha, na lista 4): meça em ms de SPU por
+  quadro por lista. O `us/job` das EDGE não as vê.

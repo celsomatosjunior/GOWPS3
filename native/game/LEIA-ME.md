@@ -18,61 +18,24 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 [HISTORICO.md](HISTORICO.md). A origem e a licença de cada componente de terceiros estão em
 [../docs/ORIGEM_COMPONENTES.md](../docs/ORIGEM_COMPONENTES.md).
 
-## Estado atual (11/12/2026)
+## Estado atual
 
-- **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s
-  rodam sem travar (parte em combate; depois o Kratos morre e o teste segue na tela de morte). Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
-  continuar depois de morrer e reabrir funcionam; um save do RPCS3 abre a Tumba de Ares.
-- **Velocidade:** ~35,5 quadros reais/s na luta de referência (~19,7 em 26/11, ~13 em 17/11). O RPCS3 fez ~22 na
-  mesma cena (medida de 05 e 11/11, a repetir com o roteiro `roteiro_medida_rpcs3.md`).
-  - Ganhos de 02–03/12: DMAs das tarefas do MLAA de volta (`SPU_DMA_PROT_OK`, +3,7 q/s), RenderJobs e
-    BatchJobList em até 2 SPUs (+1,3), fusão de laços SPU (+0,6), AVX2/FMA no PPU (+2,9), sementes dos desvios
-    que falhavam (+0,7) e entrada enxuta do desvio indireto SPU (`SPU_IB_LEAN`, +0,6).
-  - 04/12: o módulo SPU independente de posição da `BatchJobList` (copiado pelo job para um endereço
-    diferente da LS a cada vez, por isso interpretado) traduzido por `--spu-pic` (ps3recomp `tools/spu_pic_lift.py`):
-    +2,2 a +3,1 q/s. A especificação do módulo (endereço no EBOOT e faixas das funções) é local, como as listas de
-    laços; sem ela o build não gera o `spu_pic.c` e o jogo roda como antes.
-  - 06/12: a instância SPURS "Little" (wid 2 SysMisc e wid 6) com 2 SPUs (`SPURS_NSPUS=Little:2`, padrão no
-    `rodar`; vazio desliga): o PPU esperava um lote da wid 2 antes de publicar a `ModelServerPrep`. +1,96 q/s.
-  - 06/12 (noite): VMX de ponto flutuante do PPU em SSE (ps3recomp `ppu_vmx.h`, bit a bit igual; teste
-    `tests/test_vmx_fast.c`) + RenderJobs em até 3 SPUs (`7:3`): +0,86 q/s em 16 pares (cada um sozinho, ~0).
-  - 07/12: comparações e conversões de ponto flutuante do SPU pelas instruções do PC (`SPU_FCMP_HOST`, `SPU_CFL_CVT`)
-    + registradores do PPU em locais em 337 funções (lista local; antes 58): +0,61 q/s em 16 pares, medidos juntos
-    (sem a lista, só a primeira parte: +0,41, inconclusivo).
-  - 07/12 (tarde): PGO do runtime (`--runtime-pgo`, opcional; o perfil é local): +1,11 q/s em 16 pares.
-  - Teste de sensibilidade de 07/12 (cada lista desacelerada de propósito, 3 rodadas): a EDGE é a que mais pesa no
-    quadro, seguida da cadeia serial da `ModelServerPrep` (wid 4). Dividir a wid 4 entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
-  - 09–11/12: protocolo de medida v1.4 (dois cenários de Gaia, horda e início em Novo Jogo, janela de 120 s sem
-    descarte, cache de shaders quente): ~38–39 q/s reais nos dois. O sk3, o runtime com AVX2 e o `vperm` por PSHUFB
-    não mostraram ganho. Nos 30 s iniciais do combate o limite é a thread principal do PPU (três funções do jogo).
-    O `PAD_FILE` aceita linhas de analógico (`S lx ly rx ry n`), para o guia da campanha.
-- **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
-- **Ligado por padrão:**
+O estado atual (versão funcional, números de desempenho com data e protocolo, o que está ligado por padrão,
+experimentos em andamento e problemas conhecidos) está em [../docs/ESTADO_ATUAL.md](../docs/ESTADO_ATUAL.md). Como
+medimos: [../docs/MEDICOES.md](../docs/MEDICOES.md). O que se reproduz a partir do repositório:
+[../docs/REPRODUTIBILIDADE.md](../docs/REPRODUTIBILIDADE.md).
 
-  | O quê | Como desligar |
-  |---|---|
-  | RSX do RPCS3 (ponte `gpu/`) | `PS3_RSX=live` volta ao live draw D3D12 |
-  | Executor Wws próprio nas listas EDGE | `GOW3_WWS_EXEC=0` |
-  | GETs do módulo EDGE sem o caminho do canal | `GOW3_WWS_ATALHO=0` |
-  | Módulo SPU independente de posição traduzido (com `--spu-pic`) | `SPU_PIC=0` (`SPU_PIC=2` = sombra) |
-  | Listas EDGE e RenderJobs em até 3 SPUs, BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2`, passado pelo `gow3_build.py rodar`) | valor vazio |
-  | Instância SPURS "Little" com 2 SPUs (`SPURS_NSPUS=Little:2`, passado pelo `gow3_build.py rodar`) | valor vazio |
-  | DMA de SPU em página protegida pelo RSX, mas existente (MLAA) | `SPU_DMA_PROT_OK=0` |
-  | Entrada enxuta do desvio indireto nos jobs SPU | `SPU_IB_LEAN=0` |
-  | AVX2/FMA no código PPU (bit a bit igual) | `--sem-ppu-avx2` |
-  | Relatórios e labels do RSX dentro do lock de linha (corrige a travada do label 0x51) | `PS3_RSX_STORE_LOCK=0` |
-  | PUT de SPU na FIFO com o salto-para-si da linha por último (corrige o desync da FIFO) | `SPU_PUT_HOLE_ORDER=0` |
-  | Diagnóstico automático de FIFO, flag do RsxSync e travamento | `GOW3_DIAG=0` |
-  | No tradutor SPU: RZ, `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT`, `SPU_FCMP_HOST`, `SPU_CFL_CVT`, rotações e gather vetoriais | — |
-  | No tradutor SPU: recarga após chamadas | `--no-spu-recarga` |
-  | No tradutor SPU: folha 912f:4C48 fundida | `--sem-fundir-folha` |
-  | Núcleos EDGE nativos e caminho direto do GOW3 (locais, `edge_nativo`) | — |
-  | PGO do runtime (perfil local) | sem `--runtime-pgo` |
-  | Registradores do PPU em variáveis locais (lista local de funções) | sem `--ppu-reg-locais` |
+## Duas receitas
 
-- **Versão funcional:** o ramo `native-recomp`. O ps3recomp de trabalho é o ramo local `integra-17nov`; o
-  que vai para o repositório são os patches.
-- **Envio:** aos dois repositórios (GOWPS3 e o compartilhado com o Arnaldo), uma vez por semana.
+1. **Receita mínima reproduzível** (qualquer pessoa, com o repositório e a própria cópia do jogo): pré-requisitos,
+   ps3recomp com os patches, ponte do RSX, programas SPU embutidos, policy module, módulos de job, libsre e
+   `Compilar` (seções abaixo, sem os passos marcados como opcionais). Resultado esperado em 18/11/2026: o jogo
+   compila e joga (boot, menu, fase, autosave), mas a **~1 q/s**.
+2. **Configuração completa de desenvolvimento:** a receita mínima mais os passos opcionais `sementes`, `executor`,
+   `ciclos` e o PGO do runtime (abaixo), que geram no PC do usuário a maior parte dos dados locais. Com `sementes` e
+   `executor`, um teste de 02/12/2026 chegou a ~19 q/s reais. Os ganchos EDGE nativos, a especificação do
+   `--spu-pic` e a lista de funções do PPU ainda não têm gerador; quanto cada um vale está em
+   [../docs/REPRODUTIBILIDADE.md](../docs/REPRODUTIBILIDADE.md).
 
 ## Instalação
 
@@ -135,7 +98,7 @@ e não percebe uma ponte velha.
    ```powershell
    python ps3recomp\tools\lift_jobmods.py --engine-elf <trabalho>\EBOOT.ELF --base-zero --out <trabalho>\spu_jobs --register <trabalho>\spu_jobs\jobmods_register.c
    ```
-   **Sementes (recomendado, ~1 -> ~18 q/s reais):** depois do primeiro `compilar`, o passo opcional `sementes` roda
+   **Sementes (opcional, recomendado; ~1 -> ~18 q/s reais num teste de 02/12/2026):** depois do primeiro `compilar`, o passo opcional `sementes` roda
    o jogo com `SPU_INTERP_PCLOG`, divide os pcs por módulo (`native/tools/jobmod_seeds.py`) e retraduz os módulos de
    job com `--module-funcs`; as sementes ficam em `<trabalho>\seeds` (dados do jogo: não vão ao repositório).
    ```powershell
@@ -145,7 +108,7 @@ e não percebe uma ponte velha.
    Quanto mais do jogo a execução passar (abertura, fase, combate), mais entradas; rodar de novo junta as novas às
    anteriores. Teste de 02/12 (módulos traduzidos sem sementes, sem os ganchos da EDGE): 1,88 -> 18,55 q/s reais.
 
-   **Executor nativo das listas EDGE (recomendado):** o passo opcional `executor` roda o jogo com o executor
+   **Executor nativo das listas EDGE (opcional, recomendado):** o passo opcional `executor` roda o jogo com o executor
    desligado e `SPU_WWSDUMP`, tira das execuções gravadas do gerenciador Wws o estado estável
    (`native/tools/wws_gera_const.py`, que confere as regras simulando o executor) e grava
    `<trabalho>\wws_exec\gow3_wws_const.h` (dados do jogo: não vão ao repositório); o despejo (~400 MB) é apagado.
@@ -156,12 +119,12 @@ e não percebe uma ponte velha.
    Teste de 02/12 (sementes do passo anterior, cabeçalho gerado do zero, sem os ganchos da EDGE): 18,97 q/s reais,
    executor com 0 divergências.
 
-   **PGO do runtime (opcional, ~+1,1 q/s reais):** compile com `--runtime-pgo gerar`, rode ~310 s jogando a fase com
+   **PGO do runtime (opcional; ~+1,1 q/s reais em 07/12/2026):** compile com `--runtime-pgo gerar`, rode ~310 s jogando a fase com
    `GOW3_PGO=170,290` e `LLVM_PROFILE_FILE=<trabalho>\pgo_rt\rt-%p.profraw`, junte com
    `llvm-profdata merge -o <trabalho>\pgo_rt\rt.profdata <trabalho>\pgo_rt\*.profraw` e recompile com
    `--runtime-pgo <trabalho>\pgo_rt\rt.profdata`.
 
-   **Ciclos (opcional, ~+0,6 q/s reais):** o passo `ciclos` (precisa de `--ppu-reg-locais`/`--spu-jobs`, como o
+   **Ciclos (opcional; ~+0,6 q/s reais em 02/12/2026):** o passo `ciclos` (precisa de `--ppu-reg-locais`/`--spu-jobs`, como o
    build normal) instrumenta os saltos entre as funções dos módulos de job, compila, roda o jogo e grava
    `<trabalho>\ciclos\ciclos.txt` (dados do jogo: não vão ao repositório). O `projeto` seguinte usa esse arquivo
    sozinho (fusão de laços SPU, `--spu-fundir-ciclo`) e regrava as fontes sem a instrumentação. Jogue durante a
@@ -231,33 +194,23 @@ que deixa o X pular os vídeos, como no RPCS3.
 | `GOW3_WWS_EXEC=0` | desliga o executor Wws próprio |
 | `GOW3_WWS_EXEC_STATS=<s>` | imprime as estatísticas do executor a cada s segundos |
 
-### Medida
+### Rodar uma medida
 
-- **Benchmark principal (regra do projeto desde 09/12/2026):** o autosave de Gaia que leva direto ao combate com
-  dezenas de mortos-vivos. É o padrão de desempenho até o fim do projeto; todos os A/B usam o mesmo roteiro, as
-  mesmas configurações e os mesmos critérios.
-  - Guarde uma cópia congelada desse save, identificada (manifesto SHA-256) e somente leitura. Antes de **cada**
-    rodada, confira o manifesto e restaure dela a cópia de trabalho dos saves. Nunca grave na referência nem nos
-    saves originais.
-  - Roteiro: menu → Carregar → autosave; bloqueio periódico (L1) e ataques roteirizados, sem mexer em vida, dano ou
-    lógica do jogo. Só as janelas em combate entram na conta, separadas por sinais verificáveis (vida do Kratos lida
-    da memória, marcas do roteiro), não por um limite de q/s.
-  - Referência inicial desta cena: ~37,5 q/s reais (08/12/2026). Não compare esse número com medidas de outros
-    cenários. Pela avaliação de quem joga, é a cena mais pesada do jogo; isso é uma indicação, não uma comparação
-    medida em todas as fases.
-  - Os outros saves servem para testes rápidos (pelo menos 15 s de jogo depois de carregar: a área abre, responde aos
-    comandos, imagem certa, sem falha evidente; se houver problema, o caso é registrado e testado mais a fundo). Eles
-    não substituem a validação de progressão ou de estabilidade, e as decisões de desempenho saem só do benchmark.
-- **Quadros reais:** use os flips do GCM (`[flip]`) ou o título da janela com a ponte. O `[fps]` antigo do live
-  draw conta cada quadro duas vezes.
-- **Velocidade do EDGE:** `SPURS_PM_STATS=10` mais o resumo `us/job(60s)`. O ruído é de ±0,7 us/job por execução.
-  Compare sempre execuções alternadas, 12+12.
+Os cenários, o protocolo e os critérios estão em [../docs/MEDICOES.md](../docs/MEDICOES.md). Para rodar:
+
+- Inicie pelo `gow3_build.py --passos rodar --segundos <s>`, com `PS3_JANELA_FUNDO=1` (a janela não toma o foco).
+  O `rodar` define `SPURS_MAXCONT_WID` e `SPURS_NSPUS`; quem roda o `GOW3Native.exe` direto precisa defini-los no
+  ambiente ou no `GOW3Native.env` (ver "Ligado por padrão" em [../docs/ESTADO_ATUAL.md](../docs/ESTADO_ATUAL.md)).
+- **Quadros reais:** use os flips do GCM (`[flip]`, `GCM_FLIPCOUNT=2` para `[flipus]`) ou o título da janela com a
+  ponte. O `[fps]` antigo do live draw conta cada quadro duas vezes.
+- **Velocidade do EDGE:** `SPURS_PM_STATS=10` mais o resumo `us/job(60s)`.
 - **Exatidão de uma mudança no tradutor:**
   1. Grave os jobs com `SPU_JOBCAP`.
   2. Reproduza com `SPU_JOBREPLAY=<captura>,3,0,512` e `SPU_JOBREPLAY_CODE=<ea:tam:...>`.
   3. Compare os DMAs gravados (devem ser iguais) antes de qualquer A/B no jogo.
 - **Mudanças de uma lista que não é EDGE** (por exemplo a fusão da folha, na lista 4): meça em ms de SPU por
   quadro por lista. O `us/job` das EDGE não as vê.
+- Os roteiros de benchmark (saves congelados, guia de botões, A/B alternado) ficam fora do repositório.
 
 ### Diagnóstico
 
@@ -292,18 +245,11 @@ Os roteiros de teste usados no desenvolvimento ficam fora do repositório:
 
 ## Problemas conhecidos
 
-| Problema | Taxa | Estado |
-|---|---|---|
-| **Desync do FIFO do RSX:** o leitor da FIFO via a primeira palavra nova de uma linha (um salto-para-si trocado) e o resto ainda velho | Antes: 2 em ~340 cenas, depois 2 em 60 (caçada 7); 1 virou travada ("Dead FIFO") | Corrigido em 18/11: o PUT de SPU em memória mapeada para o RSX grava o salto-para-si da linha por último (`spu_put_copy`; `SPU_PUT_HOLE_ORDER=0` desliga). 0 em 40 cenas + 12 do A/B. O diagnóstico automático continua ligado |
-| **Primeiro zero do flag do RsxSync perdido** (label 0x51 parado em 1, ~13 s) | 1 em ~400 execuções com o lock; 0 em 200 inicializações seguidas | Aberto, com diagnóstico automático. **Não** é o mecanismo antigo do label 0x51, já corrigido pelo lock |
-| **"Patamares" de us/job ~2x**, agrupados no tempo, nos dois executáveis de um A/B (15/11) | não se repetiram | Causa desconhecida. `maquina.ps1` agora registra o estado da máquina durante as medidas |
-| O Kratos morre em testes longos sem comando ("Estás morto") | — | É o jogo, não um erro |
-| `--passos compilar` falha ("PAROU") se o exe ainda estiver aberto | — | Feche o exe e repita |
-| Nome dos saves novos com data errada (`BCES00510-18446743773817603022`) | sempre, no Windows | Corrigido em 18/11: a syscall 145 (`time()`) dava o tempo desde que o PC ligou, não a hora real |
-| Lista de saves na ordem alfabética do Windows: "Carregar" abria um save manual em vez do autosave | sempre | Corrigido em 18/11: a lista segue `sortType`/`sortOrder` e o foco (`focusPosition`) pedidos pelo jogo |
-| O diálogo de escolha de save do sistema não é desenhado (vale o foco inicial do jogo) | — | Aberto; `PS3_SAVEDATA_ESCOLHA` para testes |
-| **Instalação só a partir do repositório roda lenta:** compila e joga (boot, menu, fase, autosave), mas a ~1 q/s | sempre (18/11) | Em parte resolvido. O caminho rápido usa dados gerados aqui e que não vão ao repositório: as sementes dos módulos de job (sem elas o job EDGE custa ~950 us, quase tudo no interpretador), `wws_exec\gow3_wws_const.h` (executor) e `edge_nativo\` (ganchos). Instalação limpa + sementes: 35,5 us/job, 9,9 q/s; + executor e ganchos: 29,0 us/job, 12,2 q/s (= o nosso). **02/12: os passos `sementes` e `executor` geram as sementes e o `gow3_wws_const.h` na máquina do usuário (1,88 -> 18,97 q/s reais no teste, sem os ganchos).** Falta gerar os ganchos da EDGE (`edge_nativo`), hoje pouco relevantes no quadro |
-| Progressão além da Tumba de Ares | — | Na fila |
+A tabela de problemas conhecidos, com taxa e estado, está em [../docs/ESTADO_ATUAL.md](../docs/ESTADO_ATUAL.md).
+Dois avisos de uso:
+
+- `--passos compilar` falha ("PAROU") se o exe ainda estiver aberto: feche o exe e repita.
+- O Kratos morre em testes longos sem comando ("Estás morto"): é o jogo, não um erro.
 
 Nada do que é gerado (código traduzido, executável, logs com endereços do jogo) deve ir para o GitHub. A guarda
 do repositório (`native/tools/check_no_game_data.py`) bloqueia.
