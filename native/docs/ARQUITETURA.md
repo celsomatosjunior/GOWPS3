@@ -61,16 +61,21 @@ para o repositório.
 
 ## O caminho de um quadro
 
-Em linhas gerais (medido com o rastro por quadro, `PS3_FTRACE`):
+O quadro não é uma sequência fixa. Os rastros por quadro (`PS3_FTRACE`) e os testes de sensibilidade mostram listas
+que rodam ao mesmo tempo e esperas entre elas. O que foi observado, com a data de cada medida:
 
-1. A thread principal do PPU roda a lógica do jogo e publica trabalho para as listas SPU.
-2. As listas encadeadas (RenderJobs, EDGE, ModelServerPrep e outras) rodam nas SPUs; o PPU espera em giro por
-   algumas delas.
-3. As listas EDGE escrevem os comandos de desenho na FIFO do RSX.
-4. A ponte entrega a FIFO ao RSX do RPCS3, que desenha em Vulkan e apresenta o quadro no flip.
+| Observação | Medida |
+|---|---|
+| O PPU principal girava à espera da `BatchJobList` (módulo que rodava no interpretador) antes de seguir com a lógica | rastro, 02/12/2026 |
+| A EDGE é a lista que mais pesa; acelerá-la sozinha muda a espera de lugar | sensibilidade, 07/12/2026 |
+| O fim da EDGE fica preso à cadeia da `ModelServerPrep` (wid 4), cujos jobs dependem do anterior; o PPU espera por ela | rastro, 02–03/12/2026 |
+| Antes de publicar a `ModelServerPrep`, o PPU esperava um lote da instância "Little" (resolvido com 2 SPUs nela) | rastro e sonda, 06/12/2026 |
+| A RenderJobs (wid 7) está no caminho crítico o tempo todo (+2 µs por DMA custam ~18% em todo o combate) | sensibilidade, 11/12/2026 |
+| No início do combate de Gaia, a thread principal do PPU limita o quadro | sensibilidade, 11/12/2026 |
 
-O quadro é uma cadeia de esperas: acelerar só um elo costuma virar espera em outro. No início do combate de Gaia, o
-PPU principal está no caminho crítico (ver [MEDICOES.md](MEDICOES.md), §6).
+Dependência demonstrada: os jobs da `ModelServerPrep` dependem do anterior (dividi-la entre 2 SPUs deixou a imagem
+errada). As demais relações vêm de rastros de cenas específicas e podem mudar com a cena e com as otimizações; acelerar
+um elo costuma só mudar a espera de lugar. Ver também [MEDICOES.md](MEDICOES.md), §6.
 
 ## Gráficos
 
