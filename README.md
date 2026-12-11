@@ -128,6 +128,7 @@ Quadros reais por segundo na mesma luta da fase inicial (1% low e quadros ≥ 50
 | | | | | **Protocolo v1.4 a partir de 10/12: janela inteira do combate (0 a 120 s, sem descarte), cache de shaders quente e dois cenários. Os números abaixo não se comparam com os de cima.** |
 | 10/12/2026 | 38,06 | 16,0 | 20,5 | horda de Gaia, cache quente: média de 15 rodadas da série cc1. Referência do protocolo v1.4, não um ganho |
 | 10/12/2026 | 38,27 | 23,7 | 5,4 | início de Gaia em Novo Jogo (dificuldade God), cache quente: média de 15 rodadas da série cc1. Referência do cenário, não um ganho |
+| 10/12/2026 | 38,83 | 23,6 | 5,8 | início de Gaia em Novo Jogo na dificuldade Titan (a mais alta disponível), cache quente: média das 32 rodadas do A/A aa5t. Desde 10/12 é o cenário principal do Gaia (pior caso; peso igual ao God dentro da resolução). Referência, não um ganho |
 
 ### Sobre os números de FPS
 
