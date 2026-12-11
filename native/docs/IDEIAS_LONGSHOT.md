@@ -1,5 +1,8 @@
 # Ideias e métodos do Longshot para as ferramentas do GOW3
 
+> **Documento datado de 09/12/2026**, mantido como referência sem reescrever. O que foi experimentado está na seção
+> "Resultado do que foi experimentado", no fim. O estado atual está em [ESTADO_ATUAL.md](ESTADO_ATUAL.md).
+
 Estudo de 09/12/2026 (meio dia no máximo). Aproveitamos **só ideias e métodos**, reimplementados aqui. Os FPS do
 Longshot não servem de régua para o GOW3: são outro jogo, outra arquitetura (Switch → PC) e outro caminho gráfico.
 Ficaram de fora a reescrita em Rust e as otimizações do renderizador Vulkan deles.
@@ -154,4 +157,19 @@ cancelamento seguro. Detalhes no PLANO_BUILDER.md.
 
 1. Métricas por quadro e o conjunto de cenas (itens 2 e 3 do plano): em curso.
 2. A/B dentro da execução com os ganchos EDGE (item 4): depois do A/A entre execuções, para comparar os dois.
-3. Builder (item 5): só no papel, em `PLANO_BUILDER.md`.
+3. Builder (item 5): só no papel, em `PLANO_BUILDER.md` (hoje [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md)).
+
+## Resultado do que foi experimentado (11/12/2026)
+
+As estimativas de custo acima são do estudo de 09/12/2026 e não são trabalho pendente.
+
+- **Aquecimento por evento de shader e recusa de par por ambiente:** feitos no protocolo v1.3 (09/12/2026). O
+  aquecimento foi substituído pela janela sem descarte da v1.4 (10/12/2026); a recusa por ambiente continua.
+- **Quadros ≥ 50 ms e 1% low:** feitos (09/12/2026); estão em toda tabela (ver [MEDICOES.md](MEDICOES.md)).
+- **A/B dentro da mesma execução com os ganchos EDGE:** feito (09/12/2026). A/A interno +0,1%; A/B +2,8%,
+  inconclusivo. A eficiência maior que a do A/B entre execuções é projeção, não confirmada.
+- **Geração incremental:** feita (09/12/2026): o `projeto` troca só os `.cpp` alterados; um build de 5 min caiu para
+  1 min 42 s, medido uma vez.
+- **Cenas reproduzíveis:** feitas: horda de Gaia (save congelado) e início de Gaia (caminho fixo pelo menu). A janela
+  de 60 s foi testada e reprovada (10/12/2026).
+- **Builder e pacote de logs:** só no papel, em [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md).
