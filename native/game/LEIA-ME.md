@@ -18,7 +18,7 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
 [HISTORICO.md](HISTORICO.md). A origem e a licença de cada componente de terceiros estão em
 [../docs/ORIGEM_COMPONENTES.md](../docs/ORIGEM_COMPONENTES.md).
 
-## Estado atual (08/12/2026)
+## Estado atual (11/12/2026)
 
 - **Roda:** abertura, menus e a fase do Poseidon com combate, com imagem completa. Testes de 1.200 s
   rodam sem travar (parte em combate; depois o Kratos morre e o teste segue na tela de morte). Carregar (o autosave no topo da lista, como o jogo pede), salvar no ponto de save,
@@ -42,6 +42,10 @@ O histórico completo (decisões, medidas, experimentos descartados e seus motiv
   - 07/12 (tarde): PGO do runtime (`--runtime-pgo`, opcional; o perfil é local): +1,11 q/s em 16 pares.
   - Teste de sensibilidade de 07/12 (cada lista desacelerada de propósito, 3 rodadas): a EDGE é a que mais pesa no
     quadro, seguida da cadeia serial da `ModelServerPrep` (wid 4). Dividir a wid 4 entre 2 SPUs (`4:2`) deixa a imagem errada: os jobs dependem do anterior.
+  - 09–11/12: protocolo de medida v1.4 (dois cenários de Gaia, horda e início em Novo Jogo, janela de 120 s sem
+    descarte, cache de shaders quente): ~38–39 q/s reais nos dois. O sk3, o runtime com AVX2 e o `vperm` por PSHUFB
+    não mostraram ganho. Nos 30 s iniciais do combate o limite é a thread principal do PPU (três funções do jogo).
+    O `PAD_FILE` aceita linhas de analógico (`S lx ly rx ry n`), para o guia da campanha.
 - **Missão (18/11):** 60 q/s reais, com 30 e 45 como marcos. Detalhes no [HISTORICO](HISTORICO.md).
 - **Ligado por padrão:**
 

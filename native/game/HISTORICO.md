@@ -344,6 +344,15 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
   ao mesmo tempo sobrescreviam a cópia uma da outra, o que explica as diferenças fora da faixa escrita. Desde 09/12
   17:24 os buffers são `_Thread_local` (est10). Eles só existem no caminho da conferência, não no cálculo de produção.
 
+**11/12/2026 (tarde): decisões do Celso sobre a medida e envio extra.**
+- O **Gaia principal volta a ser a dificuldade God** (o Titan pesou igual dentro da resolução); as séries de 10 e 11/12
+  em Titan continuam válidas para o que mediram.
+- A janela de 60 s não será adotada (fica a de 120 s).
+- A **rodada da horda passa a 170 s** (a janela de 120 s termina por volta dos 159 s); o `ab_bench.py` recusa o par
+  se alguma janela ficar abaixo de 118 s.
+- O analógico no `PAD_FILE` entrou no `ps3recomp-gow3.patch`; o `vperm` por PSHUFB fica como patch experimental
+  separado (`native/ps3recomp-experimental-vperm-sse.patch`), fora do build.
+
 **11/12/2026 (manhã): o trecho pesado do início do combate é trabalho do PPU; vperm por PSHUFB sem ganho.**
 - **PPU no caminho crítico no início do combate (Gaia em Titan):** com 3 ms a mais por quadro na thread principal,
   os 30 s iniciais caem de 35,8 para 32,6 q/s (t −6,95), exatamente a queda de um caminho crítico inteiro; na

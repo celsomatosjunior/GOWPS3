@@ -82,7 +82,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 
 ## Onde estamos
 
-**Resumo atualizado em 08/12/2026**, com os testes de desenvolvimento registrados até esta data.
+**Resumo atualizado em 11/12/2026**, com os testes de desenvolvimento registrados até esta data.
 
 | Área | Estado atual |
 |---|---|
@@ -93,7 +93,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 | Gameplay | ◐ Combate na fase inicial, contra Poseidon |
 | Controles | ✔ Entrada de controle funcionando nos testes |
 | Saves | ✔ Carregar, salvar manualmente, continuar depois de morrer e reabrir um save conferidos |
-| Desempenho | ◐ Cerca de **35 quadros reais por segundo** na cena de referência (~19 em 01/12) |
+| Desempenho | ◐ Cerca de **38–39 quadros reais por segundo** nas cenas de referência de Gaia, com cache de shaders quente (~19 em 01/12) |
 | Estabilidade | ◐ Baterias de inicialização e execuções de 20 minutos sem travar; casos raros em observação |
 | Campanha completa | ○ Ainda não validada de ponta a ponta |
 | Instalação para terceiros | ○ Ainda depende de tornar reproduzíveis etapas e dados gerados localmente |
@@ -128,7 +128,7 @@ Quadros reais por segundo na mesma luta da fase inicial (1% low e quadros ≥ 50
 | | | | | **Protocolo v1.4 a partir de 10/12: janela inteira do combate (0 a 120 s, sem descarte), cache de shaders quente e dois cenários. Os números abaixo não se comparam com os de cima.** |
 | 10/12/2026 | 38,06 | 16,0 | 20,5 | horda de Gaia, cache quente: média de 15 rodadas da série cc1. Referência do protocolo v1.4, não um ganho |
 | 10/12/2026 | 38,27 | 23,7 | 5,4 | início de Gaia em Novo Jogo (dificuldade God), cache quente: média de 15 rodadas da série cc1. Referência do cenário, não um ganho |
-| 10/12/2026 | 38,83 | 23,6 | 5,8 | início de Gaia em Novo Jogo na dificuldade Titan (a mais alta disponível), cache quente: média das 32 rodadas do A/A aa5t. Desde 10/12 é o cenário principal do Gaia (pior caso; peso igual ao God dentro da resolução). Referência, não um ganho |
+| 10/12/2026 | 38,83 | 23,6 | 5,8 | início de Gaia em Novo Jogo na dificuldade Titan (a mais alta disponível), cache quente: média das 32 rodadas do A/A aa5t. Foi o cenário principal do Gaia de 10 a 11/12; como o peso ficou igual ao do God dentro da resolução, desde 11/12 o principal volta a ser o God (linha acima). Referência, não um ganho |
 
 ### Sobre os números de FPS
 
@@ -144,7 +144,10 @@ nas mesmas condições sempre que for usada para avaliar uma versão nova.
 **Como medimos desde 10/12/2026 (protocolo v1.4).** Muda em relação à v1.3, descrita logo abaixo:
 - **Dois cenários**, alternados a cada par e analisados separadamente (nunca comparados entre si):
   - a horda de Gaia, do save congelado;
-  - o início de Gaia num Novo Jogo, de um caminho reproduzível pelo menu.
+  - o início de Gaia num Novo Jogo na dificuldade God, de um caminho reproduzível pelo menu (de 10 a 11/12 foi
+    usada a Titan, que pesou igual).
+  Desde 11/12 a rodada da horda dura 170 s (a janela termina por volta dos 159 s) e a do Gaia, 200 s; uma janela
+  cortada torna o par inválido.
   Uma mudança só conta como ganho se ganhar nos dois, ou com explicação de por que ganhou em um.
 - **Janela:** do início dos ataques até 120 s depois, sem descartar os primeiros segundos, que são os mais pesados.
   No início de Gaia, a fala do Kratos e os primeiros 30 s do combate também são relatados à parte.
@@ -284,18 +287,21 @@ monitorados, porque uma sequência sem falhas não prova que todos os casos fora
 
 ## Em que estamos trabalhando agora
 
-O foco continua no **caminho crítico de cada quadro** (~28 ms hoje, a ~35,5 FPS; a meta de 60 pede ~17 ms).
+O foco continua no **caminho crítico de cada quadro** (~26 ms hoje, a ~38,5 FPS; a meta de 60 pede ~17 ms).
 
-Em 07/12, desacelerar de propósito cada lista de jobs, uma por vez, indicou quais seguram o quadro (três
-rodadas por lista):
+Em 07/12, desacelerar de propósito cada lista de jobs, uma por vez, mostrou que a geometria **EDGE** e a cadeia
+serial da `ModelServerPrep` são as listas de SPU que mais pesam no quadro.
 
-1. A geometria **EDGE**, nos três SPUs em que roda, é a que mais pesa.
-2. Depois vem a cadeia serial da `ModelServerPrep`, em que cada job depende do anterior e que não pode ser
-   dividida.
-3. As outras listas testadas pesam bem menos.
+Em 10 e 11/12 olhamos o **trecho mais pesado** que medimos: os primeiros 30 s do combate no início de Gaia, cerca de
+36 q/s contra ~39 no resto da luta.
+- Ali o limite é a **thread principal do PPU**: com 3 ms a mais por quadro nela, esses 30 s caem de 35,8 para 32,6 q/s,
+  a queda inteira de um caminho crítico.
+- O que cresce nesse trecho são **três funções do jogo** traduzidas, de ~0,45 para ~2,1 ms por quadro, quase toda a
+  diferença. Duas delas parecem um teste de colisão por triângulo.
+- Shaders, a lista de jobs da wid 6 e a permutação de bytes do VMX (`vperm`) foram descartados como causa.
 
-Por isso, os próximos ganhos dependem de **deixar mais rápido cada job da EDGE** e, em seguida, os da
-`ModelServerPrep`. Cada mudança continua sendo confirmada no jogo, em pares alternados.
+O próximo passo é entender o custo dessas três funções. Cada mudança continua sendo confirmada no jogo, em pares
+alternados.
 
 Também está em observação uma travada rara na inicialização (cerca de uma em centenas), da mesma
 família já registrada em 17/11, sem relação demonstrada com as mudanças recentes.

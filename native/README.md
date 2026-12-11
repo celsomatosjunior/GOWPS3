@@ -16,6 +16,7 @@ e os créditos estão no [README principal](../README.md).
 | `PS3RECOMP_COMMIT.txt` | Commit fixado do ps3recomp (v0.18.0, `4e8f3ca8`) | — |
 | `ps3recomp-gow3.patch` | Runtime, SPURS, executor Wws, GCM, tradutores e ferramentas | [LEIA-ME](game/LEIA-ME.md#instalação) |
 | `ps3recomp-gpu-1.patch`, `ps3recomp-gpu-2.patch` | A ponte do RSX do RPCS3 (GPL-2.0): `gpu/rsx`, `gpu/Emu` e o resto de `gpu/` | [ORIGEM_COMPONENTES](docs/ORIGEM_COMPONENTES.md) |
+| `ps3recomp-experimental-vperm-sse.patch` | Experimental, **não** aplicado no build: `vperm` do VMX por PSHUFB (aplicar por cima dos três patches acima). Mesmos bytes em 4 milhões de casos de teste, mas sem ganho medido no jogo em 11/12; guardado para referência | [HISTORICO](game/HISTORICO.md) |
 | `ps3recomp-elfv1.patch` | `--toc` explícito para ELF. Já está contido nos três patches acima; só serve ao `ppu_diff` | — |
 
 ## Ordem de leitura
