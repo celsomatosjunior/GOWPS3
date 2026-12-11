@@ -4,7 +4,9 @@ Este arquivo lista o código copiado ou adaptado de outros projetos que entra no
 formado pelo GOWPS3 mais os patches `native/ps3recomp-*.patch` sobre o ps3recomp 4e8f3ca8.
 
 Para cada componente estão registrados o repositório, o commit de origem, o caminho original, a licença e o que
-mudou aqui. A licença foi conferida no commit de origem em 17/11/2026.
+mudou aqui. A licença foi conferida no commit de origem em 17/11/2026 e de novo em 11/12/2026 (ps3kit 2e972569, 6e5d0707 e
+463d832b: MIT; `gpu/README.md` do ps3kit: GPL-2.0 para a pasta e todo build que a liga; gow-ascension-pc de otavix010:
+MIT; gow-ascension-pc do Arnaldo, 9a4bffe: MIT; Dear ImGui: MIT).
 
 Os créditos e avisos originais ficam como estão: cabeçalhos, `README`, `VENDOR.txt`, `MANIFEST.txt` e `LICENSE`.
 Nos arquivos copiados ou adaptados, um comentário acrescenta a origem e as mudanças sem substituir esses créditos.
@@ -15,10 +17,27 @@ como projeto independente.
 
 ## Licença do resultado
 
-- O ps3recomp e o GOWPS3 são MIT.
-- A pasta `gpu/` do ps3recomp contém o RSX do RPCS3, que é **GPL-2.0**. Ela e todo executável que a liga (o GOW3
-  nativo com a ponte do RSX, o padrão desde 13/11) ficam sob GPL-2.0.
-- Sem a ponte (com `PS3_RSX=live`, o live draw), o resto continua MIT. Ver `gpu/README.md`.
+[corrigido em 11/12/2026: a versão anterior dizia que o GOWPS3 era MIT e que, com `PS3_RSX=live`, "o resto
+continua MIT". As duas afirmações estavam erradas.]
+
+**Licença de cada código-fonte:**
+
+- **GOWPS3** (este repositório): **GPL-2.0-only** (arquivo `LICENSE` da raiz).
+- **ps3recomp**: MIT (Ned Heller / sp00nznet). Os nossos patches sobre ele (`native/ps3recomp-*.patch`) são
+  publicados aqui.
+- **`gpu/` do ps3recomp** (RSX do RPCS3, trazido pelo ps3kit): **GPL-2.0**.
+- **ps3kit fora de `gpu/`**: MIT.
+- **gow-ascension-pc** (otavix010) e componentes do Arnaldo Lima fora de `gpu/`: MIT, conforme o commit de origem
+  de cada um (tabela abaixo).
+
+**Licença do executável distribuído:** o que é ligado ao executável define a obrigação, não o renderizador escolhido
+ao rodar.
+
+- Um executável que liga a ponte do RSX (`gpu/`), o padrão desde 13/11/2026, é **GPL-2.0**, mesmo quando roda com
+  `PS3_RSX=live` (live draw).
+- Só um executável **compilado sem** a ponte estaria em outra situação. Mesmo assim, o código do GOWPS3 que ele
+  contém continua GPL-2.0-only.
+- Ver também `gpu/README.md` no ps3recomp.
 
 ## Componentes
 
@@ -35,7 +54,7 @@ como projeto independente.
 | 9 | `runtime/spu/spu_channels.c` (`SPU_IBL`) e `tools/spu_ibl.py` | ps3kit 6e5d0707, `tools/spu_lifter.py` (`local_indirect_branches`, `SPU_LIFT_IBL`), que segue o `ib_local.py` de otavix010 | MIT (ps3kit; gow-ascension-pc de otavix010) | Aplicado ao policy module do GOW3; desligado por padrão (`SPU_IBL=1`); créditos nos dois arquivos (9d318b63) |
 | 10 | `tools/spu_cc_pn.py` (`--spu-pn`) | github.com/otavix010/gow-ascension-pc 5370a01, `scripts/spu_cc_interno.py`; separação `SPU_DIRECT_PN/_TR` do ps3kit (Arnaldo) | MIT (otavix010 and contributors; ps3kit) | Adaptado ao nosso tradutor; desligado (neutro); créditos no arquivo |
 | 11 | `native/game/gow3_rsx_rpcs3.cpp` do GOWPS3 (seleção da ponte, início do RSX, ganchos do GCM, tratador de falhas) | ps3kit `ascension-perf` 2e972569, `runtime/ppu/tests/boot_main.cpp` (`ps3rsx_select`, `rpcs3_rsx_start`, `s_rpcs3_hooks`, tratador de falhas) | GPL-2.0 (liga a ponte) | Adaptado ao main do GOW3 (GOWPS3 7c856ed, c36dfe2 e seguintes); cabeçalho de origem no arquivo |
-| 12 | `native/game/gow3_diag.cpp`: prioridade do PPU e afinidade de threads | Ideia e topologia de `PS3_PPU_PRIO` (arnaldolima1/gow-ascension-pc, `ascension_defaults.cpp`, MIT) e `PS3_HOST_PIN` (ps3kit 463d832b, `perf_threads.c`, MIT) | MIT | Reescrito aqui; créditos nos comentários |
+| 12 | `native/game/gow3_diag.cpp`: prioridade do PPU e afinidade de threads | Ideia e topologia de `PS3_PPU_PRIO` (arnaldolima1/gow-ascension-pc, `host/ascension_defaults.cpp`, MIT) e `PS3_HOST_PIN` (ps3kit 463d832b, `perf_threads.c`, MIT) | MIT | Reescrito aqui; créditos nos comentários |
 
 ## Só local (não publicado)
 
