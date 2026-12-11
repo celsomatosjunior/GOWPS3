@@ -86,7 +86,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 
 ## Onde estamos
 
-**Resumo atualizado em 08/12/2026**, com os testes de desenvolvimento registrados até esta data.
+**Resumo atualizado em 11/12/2026**, com os testes de desenvolvimento registrados até esta data.
 
 | Área | Estado atual |
 |---|---|
@@ -97,7 +97,7 @@ distinta do projeto e não deve ser confundido com a recompilação nativa. Veja
 | Gameplay | ◐ Combate na fase inicial, contra Poseidon |
 | Controles | ✔ Entrada de controle funcionando nos testes |
 | Saves | ✔ Carregar, salvar manualmente, continuar depois de morrer e reabrir um save conferidos |
-| Desempenho | ◐ Cerca de **35 quadros reais por segundo** na cena de referência (~19 em 01/12) |
+| Desempenho | ◐ Cerca de **38–39 quadros reais por segundo** nas cenas de referência de Gaia, com cache de shaders quente (~19 em 01/12) |
 | Estabilidade | ◐ Baterias de inicialização e execuções de 20 minutos sem travar; casos raros em observação |
 | Campanha completa | ○ Ainda não validada de ponta a ponta |
 | Instalação para terceiros | ○ Ainda depende de tornar reproduzíveis etapas e dados gerados localmente |
@@ -108,25 +108,31 @@ desenvolvimento, com **Ryzen 9 5950X e Radeon RX 9070 XT**.
 
 ### Evolução do desempenho
 
-Quadros reais por segundo na mesma luta da fase inicial:
+Quadros reais por segundo na mesma luta da fase inicial (1% low e quadros ≥ 50 ms como definidos em "Como medimos"; "não medido" = medidas anteriores a 09/12, sem os intervalos por quadro):
 
-| Data | Quadros reais/s | Principal mudança |
-|---|---|---|
-| 17/11/2026 | ~13 | integração da ponte do RSX e do executor Wws |
-| 21/11/2026 | ~15,2 | "caminho direto" do GOW3 dentro do job de geometria EDGE |
-| 23/11/2026 | ~15,7 | mais uma etapa da geometria no caminho direto |
-| 25/11/2026 | ~19,2 | listas EDGE em até três SPUs |
-| 26/11/2026 | ~19,7 | registradores do PPU em variáveis locais nas funções mais usadas |
-| 02/12/2026 | ~22,3 | as cópias de memória do antisserrilhado (MLAA) voltaram a ser feitas |
-| 02/12/2026 | ~24,2 | RenderJobs e BatchJobList em até dois SPUs; fusão de laços SPU ligada |
-| 03/12/2026 | ~27,7 | instruções vetoriais AVX2/FMA no código traduzido do PPU |
-| 03/12/2026 | ~28,3 | sementes dos desvios indiretos SPU que falhavam |
-| 03/12/2026 | ~28,9 | entrada enxuta do desvio indireto nos jobs SPU |
-| 04/12/2026 | ~31 | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
-| 06/12/2026 | ~33 | a instância SPURS secundária ("Little") com dois SPUs em vez de um |
-| 06/12/2026 | ~34 | operações vetoriais de ponto flutuante do PPU em SSE + RenderJobs em até três SPUs |
-| 07/12/2026 | ~34,5 | comparações e conversões float do SPU pelas instruções do PC + registradores do PPU em locais em mais funções |
-| 07/12/2026 | ~35,5 | runtime recompilado com perfil de execução (PGO) |
+| Data | Quadros reais/s | 1% low | Quadros ≥ 50 ms | Principal mudança |
+|---|---|---|---|---|
+| 17/11/2026 | ~13 | não medido | não medido | integração da ponte do RSX e do executor Wws |
+| 21/11/2026 | ~15,2 | não medido | não medido | "caminho direto" do GOW3 dentro do job de geometria EDGE |
+| 23/11/2026 | ~15,7 | não medido | não medido | mais uma etapa da geometria no caminho direto |
+| 25/11/2026 | ~19,2 | não medido | não medido | listas EDGE em até três SPUs |
+| 26/11/2026 | ~19,7 | não medido | não medido | registradores do PPU em variáveis locais nas funções mais usadas |
+| 02/12/2026 | ~22,3 | não medido | não medido | as cópias de memória do antisserrilhado (MLAA) voltaram a ser feitas |
+| 02/12/2026 | ~24,2 | não medido | não medido | RenderJobs e BatchJobList em até dois SPUs; fusão de laços SPU ligada |
+| 03/12/2026 | ~27,7 | não medido | não medido | instruções vetoriais AVX2/FMA no código traduzido do PPU |
+| 03/12/2026 | ~28,3 | não medido | não medido | sementes dos desvios indiretos SPU que falhavam |
+| 03/12/2026 | ~28,9 | não medido | não medido | entrada enxuta do desvio indireto nos jobs SPU |
+| 04/12/2026 | ~31 | não medido | não medido | módulo SPU da BatchJobList, que rodava todo no interpretador, traduzido |
+| 06/12/2026 | ~33 | não medido | não medido | a instância SPURS secundária ("Little") com dois SPUs em vez de um |
+| 06/12/2026 | ~34 | não medido | não medido | operações vetoriais de ponto flutuante do PPU em SSE + RenderJobs em até três SPUs |
+| 07/12/2026 | ~34,5 | não medido | não medido | comparações e conversões float do SPU pelas instruções do PC + registradores do PPU em locais em mais funções |
+| 07/12/2026 | ~35,5 | não medido | não medido | runtime recompilado com perfil de execução (PGO) |
+| | | | | **Protocolo v1.3 a partir de 09/12: outra cena, outro roteiro e outra métrica. Os números abaixo não se comparam com os de cima.** |
+| 09/12/2026 | 38,97 | 23,1 | 8 | média de 32 rodadas do A/A (aa3) no benchmark atual: save congelado do combate da horda em Gaia, roteiro com guarda e giro. É a referência do protocolo v1.3, não um ganho |
+| | | | | **Protocolo v1.4 a partir de 10/12: janela inteira do combate (0 a 120 s, sem descarte), cache de shaders quente e dois cenários. Os números abaixo não se comparam com os de cima.** |
+| 10/12/2026 | 38,06 | 16,0 | 20,5 | horda de Gaia, cache quente: média de 15 rodadas da série cc1. Referência do protocolo v1.4, não um ganho |
+| 10/12/2026 | 38,27 | 23,7 | 5,4 | início de Gaia em Novo Jogo (dificuldade God), cache quente: média de 15 rodadas da série cc1. Referência do cenário, não um ganho |
+| 10/12/2026 | 38,83 | 23,6 | 5,8 | início de Gaia em Novo Jogo na dificuldade Titan (a mais alta disponível), cache quente: média das 32 rodadas do A/A aa5t. Foi o cenário principal do Gaia de 10 a 11/12; como o peso ficou igual ao do God dentro da resolução, desde 11/12 o principal volta a ser o God (linha acima). Referência, não um ganho |
 
 ### Sobre os números de FPS
 
@@ -138,6 +144,40 @@ aqueles números antigos.
 
 A medição anterior do RPCS3 na cena de referência deu ~22 FPS. Essa comparação precisa ser repetida
 nas mesmas condições sempre que for usada para avaliar uma versão nova.
+
+**Como medimos desde 10/12/2026 (protocolo v1.4).** Muda em relação à v1.3, descrita logo abaixo:
+- **Dois cenários**, alternados a cada par e analisados separadamente (nunca comparados entre si):
+  - a horda de Gaia, do save congelado;
+  - o início de Gaia num Novo Jogo na dificuldade God, de um caminho reproduzível pelo menu (de 10 a 11/12 foi
+    usada a Titan, que pesou igual).
+  Desde 11/12 a rodada da horda dura 170 s (a janela termina por volta dos 159 s) e a do Gaia, 200 s; uma janela
+  cortada torna o par inválido.
+  Uma mudança só conta como ganho se ganhar nos dois, ou com explicação de por que ganhou em um.
+- **Janela:** do início dos ataques até 120 s depois, sem descartar os primeiros segundos, que são os mais pesados.
+  No início de Gaia, a fala do Kratos e os primeiros 30 s do combate também são relatados à parte.
+- **Cache de shaders quente:** cada rodada, dos dois lados, começa de uma cópia congelada do cache (conferida por
+  hash). O cache frio é medido à parte, como "primeira partida". Os caches do driver de vídeo e do Windows não são
+  zerados entre rodadas; a alternância ABBA equilibra os dois lados.
+- **Toda tabela informa:** o estado do cache, a média, o 1% low, o p99 e o total de quadros ≥ 50 ms.
+- Uma diferença entre protocolos nunca é apresentada como ganho.
+
+**Como medimos de 09/12 a 10/12/2026 (protocolo v1.3).**
+- **Cena:** o benchmark principal é o combate com dezenas de mortos-vivos em Gaia, carregado sempre da mesma cópia
+  congelada do save, com roteiro de guarda, ataques e giro do analógico, sem mexer em vida, dano ou lógica.
+- **Fonte dos números:** cada número sai dos intervalos entre os quadros reais apresentados, um por flip do jogo,
+  medidos com o relógio de alta resolução.
+- **FPS médio** = número de intervalos / soma dos intervalos.
+- **1% low** = 1000 / média, em ms, do 1% de intervalos mais lentos. É mais exigente que o "1000 / p99" usado por
+  outros projetos.
+- **Também reportados:**
+  - mediana, desvio padrão, p99 e maior intervalo;
+  - número de quadros de 50 ms ou mais (travadinhas visíveis);
+  - quadros e duração da amostra.
+- **Amostra:**
+  - começa depois do aquecimento: no mínimo 10 s de combate, e 5 s sem nenhum shader compilando;
+  - termina 120 s depois do início do combate, ou na morte do Kratos;
+  - travadinhas dentro da amostra contam.
+- **Resultados anteriores a 09/12:** não têm esses dados. Nas tabelas, o 1% low deles aparece como "não medido".
 
 ### Publicado e local
 
@@ -251,18 +291,21 @@ monitorados, porque uma sequência sem falhas não prova que todos os casos fora
 
 ## Em que estamos trabalhando agora
 
-O foco continua no **caminho crítico de cada quadro** (~28 ms hoje, a ~35,5 FPS; a meta de 60 pede ~17 ms).
+O foco continua no **caminho crítico de cada quadro** (~26 ms hoje, a ~38,5 FPS; a meta de 60 pede ~17 ms).
 
-Em 07/12, desacelerar de propósito cada lista de jobs, uma por vez, indicou quais seguram o quadro (três
-rodadas por lista):
+Em 07/12, desacelerar de propósito cada lista de jobs, uma por vez, mostrou que a geometria **EDGE** e a cadeia
+serial da `ModelServerPrep` são as listas de SPU que mais pesam no quadro.
 
-1. A geometria **EDGE**, nos três SPUs em que roda, é a que mais pesa.
-2. Depois vem a cadeia serial da `ModelServerPrep`, em que cada job depende do anterior e que não pode ser
-   dividida.
-3. As outras listas testadas pesam bem menos.
+Em 10 e 11/12 olhamos o **trecho mais pesado** que medimos: os primeiros 30 s do combate no início de Gaia, cerca de
+36 q/s contra ~39 no resto da luta.
+- Ali o limite é a **thread principal do PPU**: com 3 ms a mais por quadro nela, esses 30 s caem de 35,8 para 32,6 q/s,
+  a queda inteira de um caminho crítico.
+- O que cresce nesse trecho são **três funções do jogo** traduzidas, de ~0,45 para ~2,1 ms por quadro, quase toda a
+  diferença. Duas delas parecem um teste de colisão por triângulo.
+- Shaders, a lista de jobs da wid 6 e a permutação de bytes do VMX (`vperm`) foram descartados como causa.
 
-Por isso, os próximos ganhos dependem de **deixar mais rápido cada job da EDGE** e, em seguida, os da
-`ModelServerPrep`. Cada mudança continua sendo confirmada no jogo, em pares alternados.
+O próximo passo é entender o custo dessas três funções. Cada mudança continua sendo confirmada no jogo, em pares
+alternados.
 
 Também está em observação uma travada rara na inicialização (cerca de uma em centenas), da mesma
 família já registrada em 17/11, sem relação demonstrada com as mudanças recentes.
