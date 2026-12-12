@@ -2631,6 +2631,20 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
 - O analógico no `PAD_FILE` entrou no `ps3recomp-gow3.patch`; o `vperm` por PSHUFB fica como patch experimental
   separado (`native/ps3recomp-experimental-vperm-sse.patch`), fora do build.
 
+### 11/12/2026 (noite): pacote por acúmulo pa1 inconclusivo; documentação reorganizada
+
+**11/12/2026 (noite): pacote por acúmulo pa1 — inconclusivo, desligado.**
+- **Composição:** P1 = `vperm` por PSHUFB; P2 = núcleo nativo das folhas de colisão 0x293A88 / 0x293BF0 (laço em
+  registradores SSE na ordem do PC), por gancho com chave de ambiente. Critério fixado antes do build.
+- **Exatidão:** P1 sem diferença em 4 milhões de casos sintéticos e na sombra do jogo (272,6 milhões de chamadas na
+  horda, 352,3 milhões no Gaia/God). P2 sem diferença em 160.000 casos sintéticos, no teste do gancho (40.000 casos,
+  com controle negativo) e na sombra do jogo (774 mil chamadas nos dois cenários).
+- **Série única** (16 pares ABBA, cache quente, v1.4, 0 inválidos): horda +0,57 q/s (t 1,59); Gaia/God −0,16 (t −0,47);
+  início do combate +0,01 (t 0,03); 1% low, p99 e quadros ≥ 50 ms sem diferença detectável (todos os |t| < 2,5).
+- **Decisão:** sem benefício e sem regressão relevante detectada → inconclusivo. O pacote fica desligado e preservado;
+  o trabalho segue para alvos maiores. O início do combate não mudou: o custo dessas folhas não é o que limita o
+  trecho, ou o ganho fica abaixo da resolução.
+
 ### Trechos movidos do LEIA-ME (11/12/2026)
 
 ### Estado atual do LEIA-ME em 11/12/2026 (movido para cá em 11/12/2026; o estado vigente está em ../docs/ESTADO_ATUAL.md)

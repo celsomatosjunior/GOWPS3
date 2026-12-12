@@ -66,7 +66,7 @@ listas EDGE e RenderJobs voltam a uma SPU e a instância "Little" a uma, e o jog
 
 ## 4. Experimentos em andamento (11/12/2026)
 
-**Pacote por acúmulo pa1** (experimental; fora do padrão até a última etapa). Protocolo e critérios fixados antes
+**Pacote por acúmulo pa1** (experimental; encerrado em 11/12/2026 como inconclusivo, desligado). Protocolo e critérios fixados antes
 (ver [MEDICOES.md](MEDICOES.md), "Pacote por acúmulo"). Duas mudanças exatas, cada uma retirável:
 P1 = `vperm` por PSHUFB (ps3recomp, ramo `vperm-sse`); P2 = núcleo nativo das folhas de colisão 0x293A88 / 0x293BF0
 (local, por gancho; `GOW3_PK_E=0` desliga).
@@ -78,9 +78,9 @@ P1 = `vperm` por PSHUFB (ps3recomp, ramo `vperm-sse`); P2 = núcleo nativo das f
 | Sombra na horda | feita, 0 diferenças | P1: 272,6 milhões de chamadas; P2: 360 mil chamadas |
 | Sombra no Gaia/God | feita, 0 diferenças | P1: 352,3 milhões; P2: 414 mil chamadas |
 | Conferência de imagem | feita, imagem certa | Gaia/God: Kratos vivo, 38,58 q/s. Atenção: 29 quadros ≥ 50 ms nessa rodada única (o normal é 3–7), sem causa determinada; a série decide |
-| Série A/B (16 pares, horda + Gaia/God) | em andamento desde ~18:20 | — |
-| Decisão pelo critério fixado | pendente | — |
-| Integração no padrão | pendente (só se aprovado, depois de 30 boots, 1.200 s, saves e imagem) | — |
+| Série A/B (16 pares, horda + Gaia/God) | feita, 18:20–21:39, 0 inválidos | horda +0,57 q/s (t 1,59); Gaia/God −0,16 (t −0,47); início do combate +0,01 (t 0,03); caudas sem diferença detectável (todos os \|t\| < 2,5) |
+| Decisão pelo critério fixado | **inconclusivo**: sem benefício e sem regressão relevante detectada | — |
+| Integração no padrão | **não**: o pacote fica desligado e preservado no ramo experimental | — |
 
 ## 5. Problemas conhecidos (11/12/2026)
 
