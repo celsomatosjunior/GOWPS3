@@ -10,10 +10,6 @@ jogos e, aos poucos, aproveitando os recursos dos computadores atuais. O trabalh
 > **Em desenvolvimento experimental.** Abertura, menus, combate e saves já funcionam no GOW3 recompilado, nas áreas
 > testadas. Ainda não existe uma versão beta para jogar do início ao fim.
 
-> [!NOTE]
-> Este é o ramo `main`, que guarda o launcher anterior. **O trabalho de recompilação nativa está no
-> ramo [`native-recomp`](https://github.com/celsomatosjunior/GOWPS3/tree/native-recomp).**
-
 > [!IMPORTANT]
 > **Nenhum arquivo do jogo, firmware ou chave está neste repositório.** Cada pessoa usa a própria cópia do jogo.
 > Projeto sem vínculo com a Sony Interactive Entertainment ou o Santa Monica Studio.
@@ -35,10 +31,10 @@ jogos e, aos poucos, aproveitando os recursos dos computadores atuais. O trabalh
 
 **Atenção:** os ~38–39 quadros por segundo foram medidos no computador de desenvolvimento (Ryzen 9 5950X e Radeon
 RX 9070 XT), com dados que hoje só são gerados lá. Quem compila a partir deste repositório ainda não chega a esse
-número. O que uma instalação limpa alcançou, e o que falta, está em
-[Reprodutibilidade](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/REPRODUTIBILIDADE.md).
+número: o último teste de instalação limpa (02/12/2026, outro protocolo, uma só máquina) chegou a ~19. O que falta
+está em [Reprodutibilidade](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/REPRODUTIBILIDADE.md).
 
-Números, componentes ligados e problemas abertos: [Estado atual](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/ESTADO_ATUAL.md).
+Números, componentes ligados, experimentos em andamento e problemas abertos: [Estado atual](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/ESTADO_ATUAL.md).
 
 ## O que estamos construindo
 
@@ -62,21 +58,22 @@ jogo roda **recompilado**. Do [RPCS3](https://rpcs3.net) vêm:
 - na instalação do usuário, a **conversão do EBOOT** e de bibliotecas do firmware dele.
 
 O ramo `main` deste repositório guarda uma etapa anterior: um launcher que roda o jogo no RPCS3. Ele não é a
-recompilação nativa. Veja [docs/GOW3_PS3_PC.md](docs/GOW3_PS3_PC.md).
+recompilação nativa; só este README é espelhado nele. Veja [docs/GOW3_PS3_PC.md](docs/GOW3_PS3_PC.md).
 
 ## A trajetória até aqui
 
 | Quando | Marco |
 |---|---|
 | Outubro de 2026 | Launcher sobre o RPCS3; auditoria do ps3recomp; analisador com teste diferencial contra o PowerPC original |
-| 28/10 | O jogo inteiro traduzido e compilado num executável de PC |
-| 29/10 | Logo, abertura com legendas em português, menu e a primeira fase na tela |
-| 11/11 | Descoberta de que o contador do renderizador antigo contava cada quadro duas vezes: eram ~10 quadros reais por segundo |
-| Novembro | Ponte do RSX do RPCS3, executor Wws próprio, núcleos EDGE nativos, correções de sincronização, saves |
-| 17/11 → 08/12 | De ~13 para ~35,5 quadros reais por segundo na luta de referência da época |
-| 09–11/12 | Benchmark novo e congelado, com dois cenários de Gaia: ~38–39 quadros reais por segundo (outro protocolo; não se compara com a linha de cima) |
+| 28/10/2026 | O jogo inteiro traduzido e compilado num executável de PC; primeira execução |
+| 29/10/2026 | Logo, abertura com a narração em português, menu e a primeira fase na tela |
+| 11/11/2026 | Descoberta de que o contador do renderizador antigo contava cada quadro duas vezes: eram ~10 quadros reais por segundo |
+| Novembro de 2026 | Ponte do RSX do RPCS3, executor Wws próprio, núcleos EDGE nativos, correções de sincronização, saves |
+| 17/11 → 08/12/2026 | De ~13 para ~35,7 quadros reais por segundo na luta de referência da época |
+| 09–11/12/2026 | Benchmark novo e congelado, com dois cenários de Gaia: ~38–39 quadros reais por segundo (outro protocolo; não se compara com a linha de cima) |
 
-Cada passo, com as medidas e os experimentos descartados: [Histórico](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/game/HISTORICO.md).
+Cada passo, com as medidas e os experimentos descartados: [Histórico](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/game/HISTORICO.md). A evolução por
+protocolo: [Medições](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/MEDICOES.md).
 
 ## Nosso objetivo
 
@@ -109,12 +106,12 @@ Detalhes: [Medições](https://github.com/celsomatosjunior/GOWPS3/blob/native-re
 | [Validação](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/VALIDACAO.md) | o que foi testado e o que falta |
 | [Histórico](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/game/HISTORICO.md) | o diário do projeto |
 | [Origem dos componentes](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/ORIGEM_COMPONENTES.md) | código de terceiros e licenças |
-| [Pasta native](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/README.md) | índice da recompilação nativa |
+| [Pasta `native`](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/README.md) | índice da recompilação nativa |
 
 ### Ramos
 
 - **`native-recomp`:** o trabalho de recompilação nativa.
-- **`main`:** o launcher anterior sobre o RPCS3 (este README é espelhado nele).
+- **`main`:** o launcher anterior sobre o RPCS3; só este README é espelhado nele.
 - **`ci-logs`:** relatórios da integração contínua.
 
 ## Arquivos do jogo e dados do usuário
@@ -124,27 +121,35 @@ do código do jogo. Tudo isso é preparado no computador do usuário, com os arq
 [`check_no_game_data.py`](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/tools/check_no_game_data.py) roda a cada envio e ajuda a impedir uma publicação
 acidental; ele não substitui a revisão do que é enviado.
 
-## Créditos
+## Créditos e agradecimentos
+
+Este trabalho só é possível graças a ferramentas abertas, a pesquisas e à colaboração de outras pessoas.
 
 - **[ps3recomp](https://github.com/sp00nznet/ps3recomp)**: base de recompilação, runtime e ferramentas.
-- **Arnaldo Lima**: parceria, contribuições e código compartilhado com autorização (`ps3kit`, `ascension-native`).
-- **[God of War: Ascension para PC](https://github.com/arnaldolima1/gow-ascension-pc)**: referência importante.
-- **[RPCS3](https://github.com/RPCS3/rpcs3)**: o renderizador RSX da ponte e a referência de comportamento.
+- **Arnaldo Lima**: parceria, contribuições, compartilhamento autorizado de código e referências dos projetos
+  `ps3kit` e `ascension-native`.
+- **[God of War: Ascension para PC](https://github.com/arnaldolima1/gow-ascension-pc)**: referência importante para o
+  desenvolvimento.
+- **[RPCS3](https://github.com/RPCS3/rpcs3)**: o renderizador RSX reaproveitado pela ponte, as ferramentas e a
+  referência de comportamento.
 - **[Unicorn](https://www.unicorn-engine.org/) e [QEMU](https://www.qemu.org/)**: execução de referência nos testes.
 - **[SpartanPort](https://github.com/FelipePrado0/SpartanPort)**, de Felipe Prado: referência de arquitetura e de
   experiência de uso.
-- Os autores das demais dependências, no [inventário de componentes](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/ORIGEM_COMPONENTES.md) e em
-  [CREDITS.md](CREDITS.md).
+- **Os colaboradores e autores das demais dependências**, identificados nos arquivos e no
+  [inventário de componentes](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/ORIGEM_COMPONENTES.md).
 
 Desenvolvimento auxiliado pelo **Claude, da Anthropic**, sob direção e acompanhamento do autor do projeto.
 
 A autorização de uso e publicação dos componentes do Arnaldo incorporados ao GOW3 não inclui republicar o `ps3kit`
-original completo como espelho.
+original completo como espelho. Autoria, créditos e licenças são preservados.
 
 ## Licença e aviso
 
-O código deste repositório é distribuído sob **GPL-2.0-only** ([LICENSE](LICENSE)), respeitadas as licenças dos
-componentes de terceiros. A licença não abrange os jogos, o firmware nem outros conteúdos dos respectivos titulares.
+O código deste repositório é distribuído sob **GPL-2.0-only**, conforme o arquivo [LICENSE](LICENSE), respeitadas as
+licenças e os avisos dos componentes de terceiros. Um executável que liga a ponte do RSX é GPL-2.0 (ver
+[Origem dos componentes](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/ORIGEM_COMPONENTES.md)).
 
-Projeto independente de fã, sem vínculo, patrocínio ou aprovação da Sony Interactive Entertainment ou do Santa
-Monica Studio. **God of War e suas marcas pertencem aos respectivos titulares.**
+A licença do projeto não abrange os jogos, o firmware nem outros conteúdos dos respectivos titulares.
+
+Este é um projeto independente de fã, sem vínculo, patrocínio ou aprovação da Sony Interactive Entertainment ou do
+Santa Monica Studio. **God of War e suas marcas pertencem aos respectivos titulares.**
