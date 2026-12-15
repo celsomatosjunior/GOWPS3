@@ -38,32 +38,66 @@ Protocolo v1.4, cache de shaders quente, executável de referência. São refer�
 - O RPCS3 fez ~22 q/s na luta de referência antiga (05 e 11/11/2026). A comparação precisa ser refeita no mesmo
   cenário e com o PC livre antes de ser usada de novo.
 
-## 3. Ligado por padrão (11/12/2026)
+## 3. Ligado por padrão (conferido no código em 15/12/2026)
 
-Os itens marcados com **(rodar)** só valem quando o jogo é iniciado pelo `gow3_build.py --passos rodar`, que define
-as variáveis. Quem roda o `GOW3Native.exe` direto precisa defini-las no ambiente ou no `GOW3Native.env`. Sem elas, as
-listas EDGE e RenderJobs voltam a uma SPU e a instância "Little" a uma, e o jogo fica mais lento.
+**De onde vem cada valor.** Há quatro origens:
+- **exe:** padrão interno do executável (vale sempre, sem nenhuma variável);
+- **rodar:** `env.setdefault(...)` no passo `rodar` do `gow3_build.py` (`step_rodar`);
+- **.env:** o `GOW3Native.env` ao lado do exe, lido pelo `gow3_diag.cpp` ao abrir;
+- **ambiente:** variável já definida por quem abre o jogo.
 
-| O quê | Como desligar |
-|---|---|
-| RSX do RPCS3 (ponte `gpu/`) | `PS3_RSX=live` volta ao live draw D3D12 |
-| Executor Wws próprio nas listas EDGE | `GOW3_WWS_EXEC=0` |
-| GETs do módulo EDGE sem o caminho do canal | `GOW3_WWS_ATALHO=0` |
-| Módulo SPU independente de posição traduzido (com `--spu-pic`) | `SPU_PIC=0` (`SPU_PIC=2` = sombra) |
-| **(rodar)** Listas EDGE e RenderJobs em até 3 SPUs, BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2`) | valor vazio |
-| **(rodar)** Instância SPURS "Little" com 2 SPUs (`SPURS_NSPUS=Little:2`) | valor vazio |
-| DMA de SPU em página protegida pelo RSX, mas existente (MLAA) | `SPU_DMA_PROT_OK=0` |
-| Entrada enxuta do desvio indireto nos jobs SPU | `SPU_IB_LEAN=0` |
-| AVX2/FMA no código PPU (bit a bit igual) | `--sem-ppu-avx2` |
-| Relatórios e labels do RSX dentro do lock de linha (corrige a travada do label 0x51) | `PS3_RSX_STORE_LOCK=0` |
-| PUT de SPU na FIFO com o salto-para-si da linha por último (corrige o desync da FIFO) | `SPU_PUT_HOLE_ORDER=0` |
-| Diagnóstico automático de FIFO, flag do RsxSync e travamento | `GOW3_DIAG=0` |
-| No tradutor SPU: RZ, `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT`, `SPU_FCMP_HOST`, `SPU_CFL_CVT`, rotações e gather vetoriais | — |
-| No tradutor SPU: recarga após chamadas | `--no-spu-recarga` |
-| No tradutor SPU: folha 912f:4C48 fundida | `--sem-fundir-folha` |
-| Núcleos EDGE nativos e caminho direto do GOW3 (locais, `edge_nativo`) | — |
-| PGO do runtime (perfil local) | sem `--runtime-pgo` |
-| Registradores do PPU em variáveis locais (lista local de funções) | sem `--ppu-reg-locais` |
+Precedência: o `setdefault` não substitui um valor que já está no ambiente, e o `.env` só define o que ainda não
+existe no ambiente do processo. Pelo `rodar`: **ambiente > rodar > .env > exe** (o rodar entrega as variáveis ao
+processo antes de o exe ler o `.env`). Abrindo o `GOW3Native.exe` direto: **ambiente > .env > exe**. O passo `rodar`
+não gera `GOW3Native.env`, e em 15/12/2026 não havia nenhum atual: o mais recente (08/11/2026, guardado com uma
+versão antiga) não tem `SPU_RZ`, `SPU_DMA_PROT_OK`, `SPU_IB_LEAN`, `SPURS_MAXCONT_WID` nem `SPURS_NSPUS`. Todas as
+medidas deste projeto rodam pelo `rodar`.
+
+| O quê | Origem | Sem o valor | Como desligar |
+|---|---|---|---|
+| RSX do RPCS3 (ponte `gpu/`) | exe (build com `--rsx-rpcs3`) | — | `PS3_RSX=live` volta ao live draw D3D12 |
+| Executor Wws próprio nas listas EDGE | exe | — | `GOW3_WWS_EXEC=0` |
+| GETs do módulo EDGE sem o caminho do canal | exe | — | `GOW3_WWS_ATALHO=0` |
+| Módulo SPU independente de posição traduzido | exe (build com `--spu-pic`) | — | `SPU_PIC=0` (`SPU_PIC=2` = sombra) |
+| Listas EDGE e RenderJobs em até 3 SPUs, BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2`) | rodar | uma SPU por lista: mais lento | valor vazio |
+| Instância SPURS "Little" com 2 SPUs (`SPURS_NSPUS=Little:2`) | rodar | 1 SPU: mais lento | valor vazio |
+| DMA de SPU em página protegida pelo RSX, mas existente — MLAA (`SPU_DMA_PROT_OK=1`) | rodar | **desligado** (ver abaixo) | `SPU_DMA_PROT_OK=0` |
+| Entrada enxuta do desvio indireto nos jobs SPU (`SPU_IB_LEAN=1`) | rodar | desligado: mais lento | `SPU_IB_LEAN=0` |
+| Arredondamento para zero nas threads SPU (`SPU_RZ=1`) | rodar | **desligado** (ver abaixo) | `SPU_RZ=0` (só com build `--no-spu-rz`) |
+| Denormais como zero nas threads SPU (`SPU_FTZ=1`) | rodar | desligado | `SPU_FTZ=0` |
+| Policy module repete na mesma SPU até 1024 vezes (`SPURS_PM_STICKY=1024`) | rodar | 0 (devolve sempre ao kernel): mais lento | `SPURS_PM_STICKY=0` |
+| Verificação incremental do módulo Wws reenviado (`SPU_OVL_INCREMENTAL=1`) | rodar | verificação completa: mais lento | `SPU_OVL_INCREMENTAL=0` |
+| Memória por thread do último motor MFC (`SPU_MFC_LOOKUP_CACHE=1`) | rodar | desligada: mais lento | `SPU_MFC_LOOKUP_CACHE=0` |
+| SEMAPHORE_ACQUIRE do RSX bloqueia (`GCM_SEMA_ACQUIRE=1`) e espera longa no "park" (`GCM_PARK_GRACE_MS=3600000`) | rodar | 0 e 50 ms (efeito com a ponte do RPCS3 não conferido à parte) | — |
+| Vídeos sem o "idle drain" do cellVdec (`VDEC_IDLE_DRAIN_MS=0`) | rodar | 1500 ms: vídeos com quadros P/B vazios | — |
+| Live draw (`RSX_LIVE_DRAW=1`) e FIFO sem dormir (`GCM_DRAIN_MS=0`) | rodar | 0 e 4 ms | com a ponte do RPCS3, ela própria põe `RSX_LIVE_DRAW=0` |
+| Registro de flips no log (`GCM_FLIPCOUNT=1`) | rodar | sem registro | — (diagnóstico) |
+| AVX2/FMA no código PPU (bit a bit igual) | exe (build) | — | `--sem-ppu-avx2` |
+| Relatórios e labels do RSX dentro do lock de linha (corrige a travada do label 0x51) | exe | — | `PS3_RSX_STORE_LOCK=0` |
+| PUT de SPU na FIFO com o salto-para-si da linha por último (corrige o desync da FIFO) | exe | — | `SPU_PUT_HOLE_ORDER=0` |
+| Diagnóstico automático de FIFO, flag do RsxSync e travamento | exe (`gow3_diag.cpp`) | — | `GOW3_DIAG=0` |
+| No tradutor SPU: RZ, `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT`, `SPU_FCMP_HOST`, `SPU_CFL_CVT`, rotações e gather vetoriais | exe (build) | — | — |
+| No tradutor SPU: recarga após chamadas | exe (build) | — | `--no-spu-recarga` |
+| No tradutor SPU: folha 912f:4C48 fundida | exe (build) | — | `--sem-fundir-folha` |
+| Núcleos EDGE nativos e caminho direto do GOW3 (locais, `edge_nativo`) | exe (build local) | — | — |
+| PGO do runtime (perfil local) | exe (build) | — | sem `--runtime-pgo` |
+| Registradores do PPU em variáveis locais (lista local de funções) | exe (build) | — | sem `--ppu-reg-locais` |
+
+`GCM_PARK_WAIT_MS` também é definido pelo `rodar`, mas este runtime não o lê (é o nome do mesmo ajuste no ps3kit).
+
+**Dependências de correção (o que já foi demonstrado, e em que condição):**
+- **Build `--spu-rz` (o padrão) sem `SPU_RZ=1`.** O build `--spu-rz` tira os limites dos resultados de fa/fm/fma do
+  modo aproximado (`SPU_AX_RZ`), porque com arredondamento para zero e FTZ/DAZ um estouro finito dá FLT_MAX, como na
+  SPU. Sem `SPU_RZ=1` (e `SPU_FTZ=1`) o MXCSR fica no arredondamento padrão, e esses estouros passam a dar Inf/NaN
+  — isto é dedução do código, não observação: a combinação build `--spu-rz` sem `SPU_RZ=1` nunca foi rodada nem
+  conferida na imagem. O que foi conferido (18/11/2026) é o caso certo: com RZ, imagem sem o amarelo de NaN e
+  sombra dos núcleos EDGE sem diferença. O `rodar` avisa se a combinação for pedida; quem abrir o exe direto, sem
+  o `rodar` e sem um `.env` com `SPU_RZ=1`, cai nela.
+- **MLAA sem `SPU_DMA_PROT_OK=1`.** As páginas do quadro que o RSX protege (0x70A80000..) recusavam os DMAs das
+  tarefas MLAA: numa rodada de 130 s, 10,7 milhões de "SKIP ... EA not committed", nenhum dado transferido e cada
+  DMA pagando um VirtualQuery (02/12/2026). O efeito medido foi de desempenho (MLAA ativo até ~23 ms do quadro
+  seguinte, a EDGE e o RSX esperando; +3,68 q/s ao ligar). O efeito na imagem de rodar sem a opção não foi
+  conferido à parte; o jogo não travou nessas rodadas.
 
 ## 4. Experimentos (15/12/2026)
 
