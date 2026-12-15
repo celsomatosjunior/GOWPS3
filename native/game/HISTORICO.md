@@ -70,7 +70,10 @@ contam cada quadro duas vezes; as entradas desse período que citam essas taxas 
 - 11/12/2026 (madrugada): sk3 e o pacote sk3 + runtime AVX2 sem ganho; sensibilidade no Gaia em Titan.
 - 11/12/2026 (manhã): o trecho pesado do início do combate é trabalho do PPU; vperm por PSHUFB sem ganho.
 - 11/12/2026 (tarde): decisões do Celso sobre a medida e envio extra.
+- 11/12/2026 (noite): pacote por acúmulo pa1 inconclusivo; documentação reorganizada
 - 11/12 — Trechos movidos do LEIA-ME
+- 12/12/2026: a colisão do início do combate pesa pelo número de chamadas; 0x247E5C sem série própria.
+- 15/12/2026: onde vai o tempo da EDGE e do ModelServerPrep; um único chat responsável.
 
 ### [Instruções antigas](#instruções-antigas-outubro-de-2026-mantidas-como-registro)
 - Guia de instalação de outubro de 2026 (não vale mais)
@@ -2707,6 +2710,35 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
 
 
 ---
+
+### 12/12/2026: a colisão do início do combate pesa pelo número de chamadas; 0x247E5C sem série própria.
+
+**12/12/2026: colisão no início do combate — só leitura e contagem, nada mudou no executável.**
+- **Perfil limpo:** o aumento do trio de colisão no PPU (0x293A88, 0x293BF0, 0x247E5C; ~0,2 → ~1,8 ms por quadro no
+  início do combate) se confirma no Gaia/God com a janela "depois" sem vídeo (205–235 s). Um perfil anterior em Titan
+  tinha o fim de um vídeo dentro da janela e foi descartado.
+- **Chamadas x custo** (sonda de contagem, início x depois, por segundo): 0x293A88 979 x 194 (com ~240 itens por
+  chamada nos dois), 0x293BF0 3518 x 1116 (~45 itens), 0x247E5C 446 x 72. O custo por item não muda: o que pesa é o
+  número de chamadas (o combate e os inimigos). 0x293A88 e 0x293BF0 vêm de dois métodos virtuais da mesma classe.
+- **0x247E5C** é um teste de colisão no estilo de job SPU rodando no PPU (fase larga por nó, cópia de triângulos e
+  vértices, fase fina por triângulo). Núcleo exato viável, mas o teto é ~0,3 ms por quadro: fica como candidato de um
+  pacote futuro, sem série própria.
+
+### 15/12/2026: onde vai o tempo da EDGE e do ModelServerPrep; um único chat responsável.
+
+**15/12/2026: frente B — perfis, nada mudou no executável.**
+- **Por quadro** (rastros já salvos de 10/12): depois do início do combate, a cadeia EDGE cobre ~85% da parede do
+  quadro e atravessa o flip — ali ela é o limite. No início do combate cobre ~65% e começa ~3,9 ms depois do flip:
+  espera o PPU. O ModelServerPrep (wid 4) é serial, ~10–11 ms por quadro, quase todo por baixo da EDGE (só ~1,7 ms
+  aparecem além dela).
+- **Por workload** (Gaia/God, executável de referência, cache quente, 205–235 s): na EDGE, 40% das amostras são código
+  do job, 15% núcleos EDGE nativos, 28% o runtime executando o job (trava global de linha 6,3%, FIFO 2,4%, busca de
+  função 1,9%, canais, MFC, coerência) e 10% memcpy. No ModelServerPrep, 54% job e 34% runtime. O código do job é
+  plano; o maior bloco atacável é o custo de execução do runtime, começando pela trava global de linha
+  (`spu_lockline_lock`), medindo antes quanto dela é espera.
+- **Organização:** o pacote pa1 está fechado (inconclusivo, desligado). A retomada automática de hora em hora foi
+  desligada por decisão do Celso: um único chat conduz o trabalho, e a documentação reescrita (versão 2) foi juntada
+  à publicada em 11/12.
 
 ## Instruções antigas (outubro de 2026), mantidas como registro
 

@@ -1,6 +1,6 @@
 # Estado atual do GOW3 nativo
 
-**Atualizado em 11/12/2026 (noite).** Este é o único lugar com os números atuais de desempenho, a tabela "Ligado
+**Atualizado em 15/12/2026.** Este é o único lugar com os números atuais de desempenho, a tabela "Ligado
 por padrão" e os problemas conhecidos. Os outros documentos apontam para cá. Como medimos: [MEDICOES.md](MEDICOES.md).
 O diário: [../game/HISTORICO.md](../game/HISTORICO.md).
 
@@ -11,9 +11,10 @@ O diário: [../game/HISTORICO.md](../game/HISTORICO.md).
 > protocolos v1.3/v1.4). Parte do que falta para chegar perto do desenvolvimento ainda não tem gerador. Detalhes em
 > [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md).
 
-## 1. Versão funcional (11/12/2026)
+## 1. Versão funcional (15/12/2026)
 
-- **GOWPS3:** ramo `native-recomp`, commit `ed77353` (estado publicado em 11/12/2026). O ramo `main` do GOWPS3 é a
+- **GOWPS3:** ramo `native-recomp`, estado publicado em 15/12/2026 (o código nativo não mudou desde o
+  `ed77353` de 11/12; de lá para cá só documentação). O ramo `main` do GOWPS3 é a
   etapa do launcher; só o README é espelhado nele. O código nativo está no `native-recomp` (e no `main` do
   repositório compartilhado).
 - **ps3recomp:** ramo local de trabalho `integra-17nov`. O que vai para o repositório são os patches
@@ -64,7 +65,7 @@ listas EDGE e RenderJobs voltam a uma SPU e a instância "Little" a uma, e o jog
 | PGO do runtime (perfil local) | sem `--runtime-pgo` |
 | Registradores do PPU em variáveis locais (lista local de funções) | sem `--ppu-reg-locais` |
 
-## 4. Experimentos em andamento (11/12/2026)
+## 4. Experimentos (15/12/2026)
 
 **Pacote por acúmulo pa1** (experimental; encerrado em 11/12/2026 como inconclusivo, desligado). Protocolo e critérios fixados antes
 (ver [MEDICOES.md](MEDICOES.md), "Pacote por acúmulo"). Duas mudanças exatas, cada uma retirável:
@@ -81,6 +82,22 @@ P1 = `vperm` por PSHUFB (ps3recomp, ramo `vperm-sse`); P2 = núcleo nativo das f
 | Série A/B (16 pares, horda + Gaia/God) | feita, 18:20–21:39, 0 inválidos | horda +0,57 q/s (t 1,59); Gaia/God −0,16 (t −0,47); início do combate +0,01 (t 0,03); caudas sem diferença detectável (todos os \|t\| < 2,5) |
 | Decisão pelo critério fixado | **inconclusivo**: sem benefício e sem regressão relevante detectada | — |
 | Integração no padrão | **não**: o pacote fica desligado e preservado no ramo experimental | — |
+
+**Frente B: onde vai o tempo (12–15/12/2026; só perfis e leitura, nada mudou no executável).** Observações, não
+ganhos. Perfis do Gaia/God com o executável de referência e cache quente; o "depois" é 205–235 s, com a janela
+conferida sem decodificação de vídeo e com o Kratos vivo.
+
+| Pergunta | Resposta |
+|---|---|
+| O peso da colisão no início do combate (~0,2 → ~1,8 ms por quadro no PPU) foi efeito do trecho de vídeo? | Não. O perfil contaminado foi um de 11/12 em Titan (vídeo dentro da janela), descartado; o de God, com a janela limpa, confirma o aumento |
+| A colisão pesa por número de chamadas ou por custo de cada chamada? | Número de chamadas (combate e inimigos): 0x293A88 979 x 194 chamadas/s, 0x293BF0 3518 x 1116, 0x247E5C 446 x 72, no início x depois; o custo por item não muda |
+| 0x247E5C (o maior dos três no início) tem núcleo exato viável? | Sim, mas o teto é ~0,3 ms por quadro: fica como candidato de um pacote futuro, sem série própria |
+| Depois do início, o que limita o quadro? | A cadeia EDGE: ~85% da parede do quadro (rastro por quadro), atravessando o flip. No início do combate ela cobre ~65% e espera o PPU |
+| E o ModelServerPrep (wid 4)? | Serial, ~10–11 ms por quadro, quase todo por baixo da EDGE: só ~1,7 ms aparecem além dela |
+| Dentro da EDGE, o que pesa? | O código do job é plano (a maior função tem ~1,5%). Por workload (15/12): EDGE = 40% código do job, 15% núcleos EDGE nativos, **28% runtime de execução** (trava global de linha 6,3%, FIFO 2,4%, busca de função 1,9%, canais, MFC, coerência), 10% memcpy. ModelServerPrep: 54% job, **34% runtime** |
+
+Próximo alvo: o custo de execução do runtime nas SPUs, começando pela trava global de linha (`spu_lockline_lock`),
+medindo antes quanto dela é espera.
 
 ## 5. Problemas conhecidos (11/12/2026)
 
@@ -106,10 +123,10 @@ P1 = `vperm` por PSHUFB (ps3recomp, ramo `vperm-sse`); P2 = núcleo nativo das f
   foi reaberta na tarde de 11/12 e uma rodada com toques rápidos de Círculo não abriu a grade; depois foi suspensa,
   com foco só em Gaia, até chegarem saves novos. Não é defeito confirmado do port nem campanha validada.
 
-## 7. Próximos marcos
+## 7. Próximos marcos (15/12/2026)
 
 - 30 q/s reais: alcançado em 04/12/2026 no contador da época. 45 e 60 q/s reais: em aberto (meta: 60 estáveis).
-- Fechar o pa1 e atacar os alvos maiores: colisão no PPU (o trecho pesado do início do combate), EDGE e
-  ModelServerPrep.
+- pa1 fechado (inconclusivo, desligado). Alvos maiores: o custo de execução do runtime nas SPUs (EDGE e
+  ModelServerPrep), e a colisão no PPU no início do combate.
 - Campanha além da Tumba de Ares: parada até chegarem saves novos.
 - Instalação para terceiros: geradores que faltam (ver [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md)).
