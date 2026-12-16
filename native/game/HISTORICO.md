@@ -2726,6 +2726,14 @@ A correção (só local, em `GOW3_trabalho/ferramentas/`):
 
 ### 15/12/2026: onde vai o tempo da EDGE e do ModelServerPrep; um único chat responsável.
 
+**15/12/2026 (noite): C1′ do WrEventAck — validado e neutro.** Teste concorrente do modelo: 0 violações (a versão
+sem trava nenhuma, C1, foi reprovada com 95.894 violações em 300.000). Inicializações: 30/30 com 70 s (a janela de
+55 s só alcança o menu: o roteiro de X conta a partir de ~13 s; sinais exigidos: menu, créditos, jogo novo,
+carregamento). Combate: 20+20 por cenário, alternadas, e mais 64 rodadas do A/B, 0 ocorrências. Liga/desliga provado
+lendo o ambiente de cada processo e, à parte, pela sonda (=1: 6,07 M tomadas de 64,6 M acks; =0: todos). A/B v1.4,
+16 pares: horda +0,45 q/s (t 1,53), Gaia/God −0,24 q/s (t −0,75) — neutro, não integrado. A trava global sai da
+lista de gargalos (espera 0,65% do total; ~20 ns por tomada sem disputa).
+
 **15/12/2026: frente B — perfis, nada mudou no executável.**
 - **Por quadro** (rastros já salvos de 10/12): depois do início do combate, a cadeia EDGE cobre ~85% da parede do
   quadro e atravessa o flip — ali ela é o limite. No início do combate cobre ~65% e começa ~3,9 ms depois do flip:

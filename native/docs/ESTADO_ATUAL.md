@@ -130,8 +130,16 @@ conferida sem decodificação de vídeo e com o Kratos vivo.
 | E o ModelServerPrep (wid 4)? | Serial, ~10–11 ms por quadro, quase todo por baixo da EDGE: só ~1,7 ms aparecem além dela |
 | Dentro da EDGE, o que pesa? | O código do job é plano (a maior função tem ~1,5%). Por workload (15/12): EDGE = 40% código do job, 15% núcleos EDGE nativos, **28% runtime de execução** (trava global de linha 6,3%, FIFO 2,4%, busca de função 1,9%, canais, MFC, coerência), 10% memcpy. ModelServerPrep: 54% job, **34% runtime** |
 
-Próximo alvo: o custo de execução do runtime nas SPUs, começando pela trava global de linha (`spu_lockline_lock`),
-medindo antes quanto dela é espera.
+**Trava global de linha (15/12/2026, medida e testada).** Sondas no Gaia/God: espera na trava = 0,65% do tempo
+total (1,8–2,3% nas SPUs mais ocupadas, ~200 mil tomadas/s cada); microbenchmark: ~20 ns por adquirir+liberar sem
+disputa. O candidato C1′ (WrEventAck só toma a trava quando o ack inclui LR; `SPU_ACK_TRAVA_LR`, ramo local
+`c1-ack-lr` do ps3recomp) tirou ~90% dos acks da trava (sonda: 6,07 M de 64,6 M), passou no teste concorrente, em
+30/30 inicializações com sinais de menu e carregamento e em 104 rodadas de combate sem ocorrência, mas o A/B v1.4
+deu **neutro** (horda +0,45 q/s, t 1,53; Gaia/God −0,24 q/s, t −0,75). Não integrado. Travas por linha não serão
+implementadas: o teto do ganho (~1–2%) fica abaixo do detectável e o risco (41 pontos de tomada, operações de várias
+linhas, estado global) é alto.
+
+Próximo alvo: o código do job e o runtime de execução fora da trava (40%/54% e 28%/34% do tempo da EDGE/MSP).
 
 ## 5. Problemas conhecidos (11/12/2026)
 
