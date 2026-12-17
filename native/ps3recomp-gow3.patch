@@ -7482,6 +7482,63 @@ index 905b3517..74396a09 100644
      free(ctx);
      return st;
  }
+diff --git a/runtime/spu/tests/spu_fixture_stubs.c b/runtime/spu/tests/spu_fixture_stubs.c
+new file mode 100644
+index 00000000..bd797bce
+--- /dev/null
++++ b/runtime/spu/tests/spu_fixture_stubs.c
+@@ -0,0 +1,51 @@
++/* Diagnostic hooks for the standalone SPU test fixtures (tools/test_mfc_resume_elements.py,
++ * tools/test_spu_drain_launch.py, tools/test_spu_event_producers.py).
++ *
++ * The runtime units these fixtures compile reference the job capture (spu_jobcap.c), the Wws trace
++ * (spu_wwstrace.c) and the frame/workload diagnostics that live in libs/ (cellSpurs.c, cellGcmSys.c).
++ * In the game build those units are linked; a fixture that compiles only a few runtime units would
++ * otherwise fail to LINK (MSVC/lld-link has no GNU weak symbols, so the fixtures cannot rely on them).
++ * Every hook here is the "off" state: capture not live, trace not running, no frame clock, no
++ * workload. Nothing in the fixtures enables these diagnostics, so the code under test takes the same
++ * path it takes in the game with the diagnostics off.
++ *
++ * spu_put_copy lives in spu_channels.c; fixtures that do not compile spu_channels.c build this file
++ * with -DSPU_FIXTURE_PUT_COPY to get a plain copy (same bytes; the FIFO-hole ordering in the real one
++ * only matters to another thread reading the destination while it is written). */
++#include <stdint.h>
++#include <string.h>
++#include <time.h>
++
++struct spu_context;
++
++volatile int g_spu_jobcap_live = 0;
++void spu_jobcap_dispatch(struct spu_context* ctx, void (*fn)(struct spu_context*)) { (void)ctx; (void)fn; }
++void spu_jobcap_ret(struct spu_context* ctx, uint32_t return_pc) { (void)ctx; (void)return_pc; }
++void spu_jobcap_dma(struct spu_context* ctx, int put, uint32_t lsa, uint64_t ea, const uint8_t* ls_ptr,
++                    uint32_t size)
++{ (void)ctx; (void)put; (void)lsa; (void)ea; (void)ls_ptr; (void)size; }
++
++int spu_wwstrace_begin(uint32_t wid, uint32_t spu_num, const struct spu_context* ctx)
++{ (void)wid; (void)spu_num; (void)ctx; return 0; }
++void spu_wwstrace_end(uint32_t wid, const struct spu_context* ctx) { (void)wid; (void)ctx; }
++void spu_wwstrace_cmd(const struct spu_context* ctx, uint32_t a, uint32_t b, uint64_t c, uint32_t d, uint32_t e)
++{ (void)ctx; (void)a; (void)b; (void)c; (void)d; (void)e; }
++void spu_wwstrace_chan(const struct spu_context* ctx, uint32_t ch, int wr, uint32_t v)
++{ (void)ctx; (void)ch; (void)wr; (void)v; }
++void spu_wwstrace_branch(const struct spu_context* ctx) { (void)ctx; }
++void spu_wwstrace_note(const struct spu_context* ctx, const char* s, uint32_t v) { (void)ctx; (void)s; (void)v; }
++
++volatile unsigned long ps3_diag_pm_tid[16];
++volatile int ps3_diag_pm_wid[16];
++double ps3_diag_us_since_flip(void) { return 0.0; }
++int ps3_diag_wid_of_current(void) { return -1; }
++unsigned long long ps3_qpc_us(void)
++{
++    struct timespec ts;
++    timespec_get(&ts, TIME_UTC);
++    return (unsigned long long)ts.tv_sec * 1000000ull + (unsigned long long)(ts.tv_nsec / 1000);
++}
++
++#ifdef SPU_FIXTURE_PUT_COPY
++void spu_put_copy(uint8_t* dst, const uint8_t* src, uint32_t n, uint32_t ea) { (void)ea; memcpy(dst, src, n); }
++#endif
 diff --git a/runtime/spu/tests/spu_interp_diff_test.c b/runtime/spu/tests/spu_interp_diff_test.c
 index 47488b29..c075d892 100644
 --- a/runtime/spu/tests/spu_interp_diff_test.c
@@ -10944,6 +11001,19 @@ index 00000000..79133f04
 +    if len(sys.argv) > 2:
 +        open(sys.argv[2], "w", encoding="utf-8").write(res)
 +    print(f"spu_shufb_inv: {n} shufb marked")
+diff --git a/tools/test_mfc_resume_elements.py b/tools/test_mfc_resume_elements.py
+index aaabe25b..f05c5c3f 100644
+--- a/tools/test_mfc_resume_elements.py
++++ b/tools/test_mfc_resume_elements.py
+@@ -16,7 +16,7 @@ class ResumeElementsTests(unittest.TestCase):
+         if not cc:raise unittest.SkipTest('C compiler required')
+         cls.tmp=tempfile.TemporaryDirectory();cls.addClassCleanup(cls.tmp.cleanup)
+         cls.exe=Path(cls.tmp.name)/('resume-elements.exe' if os.name=='nt' else 'resume-elements')
+-        cmd=[cc,'-std=gnu17','-O2','-I',str(ROOT/'include'),'-I',str(ROOT/'runtime/spu'),'-I',str(ROOT/'runtime/platform'),str(ROOT/'runtime/spu/tests/test_mfc_resume_elements.c'),str(ROOT/'runtime/platform/win32_compat.c'),'-o',str(cls.exe)]
++        cmd=[cc,'-std=gnu17','-O2','-I',str(ROOT/'include'),'-I',str(ROOT/'runtime/spu'),'-I',str(ROOT/'runtime/platform'),str(ROOT/'runtime/spu/tests/test_mfc_resume_elements.c'),str(ROOT/'runtime/platform/win32_compat.c'),'-DSPU_FIXTURE_PUT_COPY',str(ROOT/'runtime/spu/tests/spu_fixture_stubs.c'),'-o',str(cls.exe)]
+         if os.name!='nt':cmd.insert(1,'-pthread')
+         if os.environ.get('MFC_TEST_SANITIZE'):cmd[1:1]=['-fsanitize=undefined','-fno-sanitize-recover=all']
+         subprocess.run(cmd,check=True,capture_output=True,text=True)
 diff --git a/tools/test_ppu_reg_locals.py b/tools/test_ppu_reg_locals.py
 new file mode 100644
 index 00000000..93f633c0
@@ -11242,6 +11312,37 @@ index 00000000..fa9ee6cf
 +
 +if __name__ == "__main__":
 +    unittest.main()
+diff --git a/tools/test_spu_drain_launch.py b/tools/test_spu_drain_launch.py
+index 25c64f2e..ae78381f 100644
+--- a/tools/test_spu_drain_launch.py
++++ b/tools/test_spu_drain_launch.py
+@@ -61,6 +61,7 @@ with tempfile.TemporaryDirectory(prefix='spu-drain-launch-') as td:
+         command = [cc, *flags, str(SPU / 'tests/test_spu_drain_launch.c'), str(path),
+                    *[str(SPU / (unit + '.c')) for unit in UNITS],
+                    str(ROOT / 'runtime/platform/win32_compat.c'),
++                   str(SPU / 'tests/spu_fixture_stubs.c'),
+                    *([] if os.name == 'nt' else ['-pthread', '-lm']), '-o', str(exe)]
+         built = subprocess.run(command, capture_output=True, text=True, timeout=60)
+         assert built.returncode == 0, built.stdout + built.stderr
+diff --git a/tools/test_spu_event_producers.py b/tools/test_spu_event_producers.py
+index 2bcf1775..d051e861 100644
+--- a/tools/test_spu_event_producers.py
++++ b/tools/test_spu_event_producers.py
+@@ -2,10 +2,13 @@
+ """Run real SPU channel event producers against concurrent reservation writes."""
+ import os, subprocess, tempfile
+ from pathlib import Path
++if os.name=='nt':
++ print('SKIP: fixture requires the POSIX compiler and pthreads')
++ raise SystemExit(0)
+ r=Path(__file__).resolve().parents[1]
+ s=r/'runtime/spu'
+ with tempfile.TemporaryDirectory(prefix='spu-event-producers-') as tmp:
+  b=Path(tmp)/'events'
+  units=['spu_drain','spu_lockstep','spu_coherency','spu_workload','spurs_policy','spurs_job','spu_tsp_weak','spu_vm_pagemap','spurs_policy_blob_weak','spu_interp']
+- subprocess.run([os.environ.get('CC','cc'),'-std=gnu17','-O1','-UNDEBUG','-I'+str(r/'include'),'-I'+str(s),'-I'+str(r/'runtime/platform'),str(s/'tests/test_spu_lockline_peer.c'),*[str(s/(u+'.c')) for u in units],str(r/'runtime/platform/win32_compat.c'),'-pthread','-lm','-o',str(b)],check=True)
++ subprocess.run([os.environ.get('CC','cc'),'-std=gnu17','-O1','-UNDEBUG','-I'+str(r/'include'),'-I'+str(s),'-I'+str(r/'runtime/platform'),str(s/'tests/test_spu_lockline_peer.c'),*[str(s/(u+'.c')) for u in units],str(r/'runtime/platform/win32_compat.c'),str(s/'tests/spu_fixture_stubs.c'),'-pthread','-lm','-o',str(b)],check=True)
+  subprocess.run([str(b)],check=True,timeout=30)
 diff --git a/tools/test_spu_float_inputs.py b/tools/test_spu_float_inputs.py
 new file mode 100644
 index 00000000..b1f01880

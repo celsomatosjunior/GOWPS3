@@ -788,7 +788,7 @@ def step_projeto(args, work: Path, state: dict, progress):
     # do Arnaldo, fora do patch público): entram direto no exe, porque um objeto não referenciado da biblioteca
     # estática do runtime seria descartado na ligação. Quem não os tem compila igual.
     for extra in sorted((Path(args.ps3recomp) / "runtime" / "spu").glob("*_ps3kit.c")):
-        cm.write_text(cm.read_text(encoding="utf-8") + f'target_sources(${{PROJECT_NAME}} PRIVATE "{extra.as_posix()}")\n',
+        cm.write_text(cm.read_text(encoding="utf-8") + f'target_sources(${{PROJECT_NAME}} PRIVATE "{extra.resolve().as_posix()}")\n',
                       encoding="utf-8")
     if args.spu_jobs:
         add_spu_jobs(args, proj, cm)

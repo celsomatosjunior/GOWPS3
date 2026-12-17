@@ -305,7 +305,7 @@ jobs:
             echo '```'; cat app/app_dependents.txt 2>/dev/null || echo "(sem dados)"; echo '```'
             echo
             echo "## Pacote"
-            echo '```'; ls -la dist 2>/dev/null; (cd dist 2>/dev/null && find GOW3_PS3_PC -maxdepth 3 | sort | head -200) || true; echo '```'
+            echo '```'; ls -la dist 2>/dev/null || echo "(sem pasta dist)"; (cd dist 2>/dev/null && find GOW3_PS3_PC -maxdepth 3 | sort | head -200) || true; echo '```'
             echo
             echo "## Autoteste na máquina de compilação"
             echo '```'; cat selftest_build.txt 2>/dev/null || echo "(autoteste não rodou)"; echo '```'
