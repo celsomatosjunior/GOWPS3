@@ -64,7 +64,10 @@ def main():
             if h not in cache:
                 at = elf.find(bytes.fromhex(h))
                 cache[h] = mods.get(va_de(at)) if at != -1 else None
-            if cache[h] and so_imagem and not (faixa[cache[h]][0] <= pc < faixa[cache[h]][1]):
+            # só pcs dentro da imagem do módulo viram sementes dele: código que o job carregou em outro lugar da LS
+            # (17/12: ~1.900 entradas em LS 0x16410-0x22310 durante o baf5d88ebb3b, imagem 0x4000-0xE190) não está
+            # no módulo e não se resolve com sementes
+            if cache[h] and not (faixa[cache[h]][0] <= pc < faixa[cache[h]][1]):
                 continue
             if cache[h]:
                 sementes.setdefault("_".join(cache[h].split("_")[:2]), set()).add(pc)

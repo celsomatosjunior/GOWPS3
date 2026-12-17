@@ -74,8 +74,9 @@ def cobertura(elf_path: Path, manifesto: list, pcs: Path, falhas: Path) -> dict:
         return cache[hdr_hex]
 
     mods = {x["name"]: {"interp": 0, "sem_destino": 0, "funcoes_traduzidas": x.get("funcs")} for x in manifesto}
-    fora = {"interp_fora_de_modulo": 0, "sem_destino_fora_de_modulo": 0, "abaixo_de_0x4000": 0, "cabecalhos_desconhecidos": 0,
-            "linhas_invalidas": 0}
+    fora = {"interp_fora_de_modulo": 0, "sem_destino_fora_de_modulo": 0, "interp_fora_da_imagem": 0,
+            "sem_destino_fora_da_imagem": 0, "abaixo_de_0x4000": 0, "cabecalhos_desconhecidos": 0, "linhas_invalidas": 0}
+    regioes = {}
     desconhecidos = set()
     for arq, chave in ((pcs, "interp"), (falhas, "sem_destino")):
         if not arq.is_file():
@@ -96,11 +97,15 @@ def cobertura(elf_path: Path, manifesto: list, pcs: Path, falhas: Path) -> dict:
                 fora[f"{chave}_fora_de_modulo"] += 1
                 desconhecidos.add(f[3][4:])
                 continue
-            if chave == "sem_destino" and not (m["base"] <= pc < m["base"] + m["size"]):
-                fora["sem_destino_fora_de_modulo"] += 1   # código que o job copiou para outro lugar da LS
+            if not (m["base"] <= pc < m["base"] + m["size"]):
+                # código que o job carregou/copiou para outro lugar da LS: não é do módulo nem se resolve com sementes
+                fora[f"{chave}_fora_da_imagem"] += 1
+                regioes.setdefault(m["name"], set()).add(pc >> 12)
                 continue
             mods[m["name"]][chave] += 1
     fora["cabecalhos_desconhecidos"] = len(desconhecidos)
+    # páginas de 4 KB da LS fora da imagem, por módulo residente em 0x4000 (onde procurar o código que falta)
+    fora["paginas_fora_da_imagem"] = {n: [hex(p << 12) for p in sorted(s)] for n, s in regioes.items()}
     vistos = sum(1 for v in mods.values() if v["interp"] or v["sem_destino"])
     return {"modulos_no_manifesto": len(manifesto), "modulos_com_entradas_no_interpretador": vistos,
             "por_modulo": mods, **fora}
@@ -195,7 +200,8 @@ def step_jobs(args, work: Path, state: dict, progress, rodar, run, StepError):
     (rel_dir / "cobertura.json").write_text(json.dumps(rel, indent=1, ensure_ascii=False), encoding="utf-8")
     progress(f"cobertura: {cob['modulos_com_entradas_no_interpretador']} de {cob['modulos_no_manifesto']} módulos com "
              f"entradas no interpretador; {novas_total} sementes novas; fora dos módulos: "
-             f"{cob['interp_fora_de_modulo']} entradas, {cob['cabecalhos_desconhecidos']} cabeçalhos desconhecidos; "
+             f"{cob['interp_fora_de_modulo']} entradas, {cob['cabecalhos_desconhecidos']} cabeçalhos desconhecidos; fora da "
+             f"imagem do módulo: {cob['interp_fora_da_imagem']} entradas; "
              f"sinais {', '.join(k for k, v in sinais.items() if v) or 'nenhum'} ({rel_dir / 'cobertura.json'})")
     if not sinais["menu"]:
         raise StepError("a rodada de captura não chegou ao menu: a cobertura não vale (veja logs/rodar.log)")

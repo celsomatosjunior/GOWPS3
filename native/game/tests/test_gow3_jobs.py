@@ -50,6 +50,7 @@ class TestJobs(unittest.TestCase):
                 f"1 0x00A68 res=0/0,0/0 hdr={'00' * 16} at=00\n"
                 f"1 0x04040 res=0/0,0/0 hdr={'AB' * 16} at=00\n"
                 f"1 0x04050 res=0/0,0/0 hdr={'AB' * 15}A at=00\n"     # linha cortada (escrita de várias threads)
+                f"1 0x16410 res=0/0,0/0 hdr={hdr_a.hex().upper()} at=00\n"   # código carregado fora da imagem
                 f"1 0x0\n")
             (d / "falhas.txt").write_text(
                 f"1 0x04100 res=0/0,0/0 hdr={hdr_b.hex().upper()}\n"
@@ -57,7 +58,9 @@ class TestJobs(unittest.TestCase):
             c = J.cobertura(d / "e.elf", mani, d / "pcs.txt", d / "falhas.txt")
         self.assertEqual(c["por_modulo"]["jobmod_aaaa_e0080"]["interp"], 2)
         self.assertEqual(c["por_modulo"]["jobmod_bbbb_e0080"]["sem_destino"], 1)
-        self.assertEqual(c["sem_destino_fora_de_modulo"], 1)
+        self.assertEqual(c["sem_destino_fora_da_imagem"], 1)
+        self.assertEqual(c["interp_fora_da_imagem"], 1)
+        self.assertEqual(c["paginas_fora_da_imagem"], {"jobmod_aaaa_e0080": ["0x16000"], "jobmod_bbbb_e0080": ["0x9000"]})
         self.assertEqual(c["abaixo_de_0x4000"], 1)
         self.assertEqual(c["interp_fora_de_modulo"], 1)
         self.assertEqual(c["cabecalhos_desconhecidos"], 1)
