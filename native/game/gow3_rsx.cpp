@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <windows.h>
 
 extern "C" uint8_t* vm_base;
@@ -57,8 +58,39 @@ static const uint8_t* live_guest_ptr(void*, uint32_t location, uint32_t offset, 
     return vm_base + ea;
 }
 
+/* Registra no log, uma vez, as variáveis de configuração definidas no processo (ambiente, rodar ou .env já lido),
+ * para que cada teste prove com que chaves rodou. Só os prefixos de configuração do port. */
+static void gow3_log_chaves(void)
+{
+    static const char* const pref[] = { "GOW3_", "SPU_", "SPURS_", "GCM_", "PS3_", "RSX_", "VDEC_", "BENCH_" };
+    static const char* const fora[] = { "TOKEN", "SECRET", "SENHA", "PASS", "KEY" };   /* nunca no log */
+    char* env = GetEnvironmentStringsA();
+    if (!env) return;
+    static char linha[16384];
+    size_t n = (size_t)snprintf(linha, sizeof linha, "[chaves] ativas no início:");
+    for (const char* v = env; *v && n < sizeof linha - 2; v += strlen(v) + 1) {
+        bool ok = false;
+        for (const char* p : pref) if (strncmp(v, p, strlen(p)) == 0) { ok = true; break; }
+        if (!ok) continue;
+        const char* eq = strchr(v, '=');
+        const size_t nome = eq ? (size_t)(eq - v) : strlen(v);
+        for (const char* f : fora)
+            for (size_t k = 0; k + strlen(f) <= nome; k++)
+                if (_strnicmp(v + k, f, strlen(f)) == 0) { ok = false; break; }
+        if (!ok) continue;
+        n += (size_t)snprintf(linha + n, sizeof linha - n, " %s", v);
+    }
+    if (n > sizeof linha - 2) n = sizeof linha - 2;
+    linha[n] = 10; linha[n + 1] = 0;
+    fflush(stdout);
+    fputs(linha, stderr);   /* uma escrita só: não se mistura com a saída das outras threads */
+    fflush(stderr);
+    FreeEnvironmentStringsA(env);
+}
+
 extern "C" int gow3_rsx_init(uint32_t w, uint32_t h, const char* title)
 {
+    gow3_log_chaves();
     if (g_gow3_rsx_external) {
         if (rsx_null_backend_init(w, h, title) != 0) return -1;
         rsx_null_backend_suppress_present(1);

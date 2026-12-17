@@ -370,6 +370,14 @@ static BOOL CALLBACK g3w_init_once(PINIT_ONCE o, PVOID p, PVOID* ctx)
     s_wids = e ? (uint32_t)strtoul(e, NULL, 16) : G3W_WIDS_PADRAO;
     { const char* a = getenv("GOW3_WWS_ATALHO"); s_atalho = !(a && a[0] == '0'); }
     g3w_fix_init();
+#ifdef G3B_TEM
+    const char* b260 = "compilado";
+#else
+    const char* b260 = "ausente";
+#endif
+    /* registra a configuração que de fato rodou (testes de saves e de combate provam qual foi) */
+    fprintf(stderr, "[wws-exec] chaves: GOW3_WWS_EXEC_WIDS efetivo 0x%X (%s; padrão 0x%X), executor b260 %s, atalho %d%c",
+            s_wids, e ? "do ambiente" : "padrão", G3W_WIDS_PADRAO, b260, s_atalho, 10);
     return TRUE;
 }
 
