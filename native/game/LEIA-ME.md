@@ -151,6 +151,19 @@ Estes passos rodam o jogo e geram, no seu PC, dados que não vão ao repositóri
    Roda o jogo com o executor desligado e `SPU_WWSDUMP`, tira das execuções gravadas o estado estável
    (`native/tools/wws_gera_const.py`, que confere as regras simulando o executor) e grava
    `<trabalho>\wws_exec\gow3_wws_const.h`. O despejo (~400 MB) é apagado no fim.
+   **Opcional (desde 17/12/2026): ModelServerPrep (wid 4).** O `gow3_wws_exec_b260.inc` só entra no build se
+   `<trabalho>\wws_exec\gow3_wws_const_b260.h` existir (dados do gerenciador do jogo, gerados na sua máquina). Grave
+   despejos só da wid 4 com ela no gerenciador traduzido, em momentos diferentes da fase (um despejo curto vê uma
+   configuração só e o executor recusaria quase tudo; recusar é seguro: a execução volta ao gerenciador traduzido):
+   ```powershell
+   $env:GOW3_WWS_EXEC_WIDS="700"; $env:SPU_WWSDUMP="<trabalho>\logs\w4_a.bin,100,1500,10"
+   python <GOWPS3>\native\game\gow3_build.py <mesmas opções> --passos rodar --segundos 200
+   python <GOWPS3>\native\tools\wws_gera_const_b260.py <trabalho>\logs\w4_a.bin,<trabalho>\logs\w4_b.bin <trabalho>\wws_exec\gow3_wws_const_b260.h
+   ```
+   (repita o `rodar` com outro início ou noutro trecho para o `w4_b.bin`; ~1 MB por execução gravada; limpe as
+   duas variáveis depois). O gerador confere a lógica sobre as gravações e imprime "CONFERÊNCIA: entrada idêntica
+   X/Y; fim idêntico X/Y": use o cabeçalho só se as duas contagens forem iguais ao total. Com ele, a wid 4 nativa
+   liga por padrão; `GOW3_WWS_EXEC_WIDS=700` desliga.
 3. **Recompilar:**
    ```powershell
    python <GOWPS3>\native\game\gow3_build.py <mesmas opções> --passos projeto,compilar
@@ -233,6 +246,7 @@ interrompida, faz o jogo reabrir `cache.idx` sem parar. Para começar limpo, tir
 | `PS3_SHADER_CACHE=<pasta>` | cache de shaders em disco, com pré-carga |
 | `GOW3_PPU_PRIO` | prioridade da thread principal do PPU (padrão: acima do normal) |
 | `GOW3_WWS_EXEC=0` | desliga o executor Wws próprio |
+| `GOW3_WWS_EXEC_WIDS=<hex>` | máscara das wids com executor nativo (padrão `710` com as constantes da wid 4, senão `700`) |
 | `GOW3_WWS_EXEC_STATS=<s>` | estatísticas do executor a cada s segundos |
 
 ### Medida

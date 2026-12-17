@@ -48,6 +48,7 @@ extern g3w_fn spu_lifted_lookup(const spu_context* ctx, uint32_t lsa);
 extern SPU_THREAD_LOCAL int g_wwstrace_on;
 extern SPU_THREAD_LOCAL uint32_t g_spu_stop_pc;   /* spu_channels.c: o desvio para ele volta ao nosso laço */
 extern void spu_wwstrace_branch(const spu_context* ctx);
+extern void spu_wwstrace_cmd(const spu_context*, uint32_t, uint32_t, uint64_t, uint32_t, uint32_t);
 
 enum { CH_EVSTAT = 0, CH_EVMASK = 1, CH_EVACK = 2, CH_DEC = 8, CH_CMD = 21, CH_TAGUPD = 23, CH_TAGSTAT = 24,
        CH_STALLSTAT = 25, CH_STALLACK = 26, CH_ATOMSTAT = 27 };
@@ -95,6 +96,8 @@ extern void spu_overlay_note_get(spu_context*, uint32_t, const uint8_t*, uint32_
 static int s_atalho = -1;
 static inline void mod_get(spu_context* c, uint32_t lsa, uint32_t ea, uint32_t size)
 {
+    /* rastreio/reprodução (SPU_WWSDUMP, SPU_PMREPLAY): o registro que o GET (cmd 0x40, tag 1) faria, antes da cópia */
+    if (g_wwstrace_on) spu_wwstrace_cmd(c, 0x40, lsa, ea, size, 1);
     uint8_t* l = c->ls + lsa; const uint8_t* src = vm_base + ea;
     const uint32_t k = spu_overlay_get_unchanged(c, ea, l, src, size);
     if (k == size) return;
@@ -341,6 +344,19 @@ static void g3w_tail(spu_context* c)
     c->host_depth--;
 }
 
+/* Executor nativo da forma b260 da wid 4 (ModelServerPrep, job de entrada 0xC928; gow3_wws_exec_b260.inc), só
+ * quando as constantes LOCAIS existem (gow3_wws_const_b260.h, dados do gerenciador do jogo, gerado por
+ * native/tools/wws_gera_const_b260.py de despejos SPU_WWSDUMP da wid 4). Sem elas a wid 4 fica no gerenciador
+ * traduzido. Validado em 16-17/12/2026: 0 divergências no jogo, reprodução isolada traduzido x nativo (efeitos
+ * idênticos), 50 inicializações, A/B v1.4 horda +0,53 q/s (t 2,99) e Gaia/God +0,65 (t 1,67). */
+#if __has_include("gow3_wws_const_b260.h") && __has_include("gow3_wws_exec_b260.inc")
+#define G3B_TEM 1
+#include "gow3_wws_exec_b260.inc"
+#define G3W_WIDS_PADRAO 0x710u   /* listas EDGE (wids 8-10) + wid 4 b260 */
+#else
+#define G3W_WIDS_PADRAO 0x700u   /* listas EDGE (wids 8-10) */
+#endif
+
 /* Configuração lida uma vez só, com inicialização única sincronizada: antes, s_wids ficava pronto antes de
  * g3w_fix_init terminar s_fix/s_nfix, sem barreira, e duas threads podiam inicializar juntas (outra via s_wids e
  * usava a tabela incompleta; com GOW3_WWS_EXEC_WIDS=0 a tabela crescia a cada chamada). InitOnceExecuteOnce só
@@ -351,7 +367,7 @@ static BOOL CALLBACK g3w_init_once(PINIT_ONCE o, PVOID p, PVOID* ctx)
 {
     (void)o; (void)p; (void)ctx;
     const char* e = getenv("GOW3_WWS_EXEC_WIDS");
-    s_wids = e ? (uint32_t)strtoul(e, NULL, 16) : 0x700;
+    s_wids = e ? (uint32_t)strtoul(e, NULL, 16) : G3W_WIDS_PADRAO;
     { const char* a = getenv("GOW3_WWS_ATALHO"); s_atalho = !(a && a[0] == '0'); }
     g3w_fix_init();
     return TRUE;
@@ -362,6 +378,9 @@ static int g3w_native(spu_context* c, uint32_t wid, uint32_t spu, uint32_t spurs
     (void)spurs_ea;
     InitOnceExecuteOnce(&s_g3w_once, g3w_init_once, NULL, NULL);
     if (wid >= 32 || !(s_wids & (1u << wid)) || spu > 5) return -1;
+#ifdef G3B_TEM
+    if (wid == 4) return g3b_native(c, wid, spu, first);
+#endif
     if (s_stats) g3w_stats();
     if (first) { __atomic_add_fetch(&s_rec[R_FRESH], 1, __ATOMIC_RELAXED); return -1; }
     uint8_t* ls = c->ls;

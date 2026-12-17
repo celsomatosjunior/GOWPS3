@@ -74,6 +74,7 @@ contam cada quadro duas vezes; as entradas desse período que citam essas taxas 
 - 11/12 — Trechos movidos do LEIA-ME
 - 12/12/2026: a colisão do início do combate pesa pelo número de chamadas; 0x247E5C sem série própria.
 - 15/12/2026: onde vai o tempo da EDGE e do ModelServerPrep; um único chat responsável.
+- 16–17/12/2026: executor nativo do ModelServerPrep (wid 4) validado e integrado.
 
 ### [Instruções antigas](#instruções-antigas-outubro-de-2026-mantidas-como-registro)
 - Guia de instalação de outubro de 2026 (não vale mais)
@@ -2747,6 +2748,39 @@ lista de gargalos (espera 0,65% do total; ~20 ns por tomada sem disputa).
 - **Organização:** o pacote pa1 está fechado (inconclusivo, desligado). A retomada automática de hora em hora foi
   desligada por decisão do Celso: um único chat conduz o trabalho, e a documentação reescrita (versão 2) foi juntada
   à publicada em 11/12.
+
+### 16–17/12/2026: executor nativo do ModelServerPrep (wid 4) validado e integrado.
+
+**O que é.** A wid 4 roda quase sempre numa mesma forma: um job de entrada, um módulo de 3 GETs e um contador de fim
+com despertar pela linha SPURS. O `gow3_wws_exec_b260.inc` faz em C a parte do gerenciador Wws dessa forma (a
+mesma sequência de canais, DMAs e atômicas, inclusive os laços de nova tentativa das PUTLLC do fim) e chama o job
+traduzido; tudo o que sai do molde (LS, cabeçalho, entrada, leitura de canal inesperada) é recusado ANTES da reserva
+e a execução fica com o gerenciador traduzido. As constantes do molde são dados do jogo: geradas na máquina do
+usuário (`native/tools/wws_gera_const_b260.py`), nunca no repositório.
+
+**Validação (critérios registrados antes de cada etapa).**
+- 0 divergências no jogo nas comparações de 16/12; 50 inicializações de 70 s com os 4 sinais (menu, créditos, jogo
+  novo, carregamento), 0 falhas.
+- A/B v1.4, 16 pares ABBA por cenário, o mesmo executável com e sem a chave: horda +0,53 q/s (t 2,99; 38,65 → 39,18),
+  Gaia/God +0,65 q/s (t 1,67; 38,57 → 39,22); 1% low, p99 e quadros ≥ 50 ms sem piora (em Gaia, p99 −0,43 ms, t −2,53,
+  melhor). Critério de benefício (t ≥ 2,5 em um cenário) cumprido; regressão não acionada.
+- Reprodução isolada (`SPU_PMREPLAY`, ferramenta de diagnóstico do ps3recomp, mantida como patch local): um processo
+  separado restaura o contexto gravado de cada execução e serve as entradas externas do despejo (GETs, leituras
+  atômicas, eventos, decrementador), sem tocar em memória de jogo nenhuma. 3300 execuções em 7 momentos dos dois
+  cenários. Traduzido x nativo com as mesmas entradas: todo DMA (com os bytes), atômica e canal idênticos em 1965/1965
+  execuções nativas, exceto 3 escritas no canal 21 do atalho dos GETs do módulo (os GETs saem iguais; sem o atalho,
+  idênticas em 432/432). O estado que o nativo deixa diferente (pilha do gerenciador acima do job, registradores de
+  rascunho) não muda nada depois: execução seguinte a partir desse estado, 1962/1962 iguais; com esse estado
+  envenenado, 2300/2300 iguais. Com o executor ligado no jogo, o gravado = o nativo isolado em 848/848. Uma diferença
+  achada e corrigida: o registro de rastreio da entrada do job saía antes de ligar a interrupção (a ordem de duas
+  linhas; o job sempre rodou com ela ligada). Limites: eventos externos servidos na ordem gravada (a disputa entre SPUs
+  não é reproduzida, só a sequência observada); em 6 de 2800 execuções do gerenciador traduzido a gravação do GETLLAR
+  perdeu uma escrita de outra SPU entre o registro e a leitura (corrida da captura, explicada pelos números).
+- Combate: 20+20 execuções por cenário com e sem a chave, sem ocorrência. Saves: 6 saves de pontos diferentes da
+  campanha, com e sem a chave, carregados e jogados 150 s, sem ocorrência.
+
+**Integrado em 17/12/2026:** com as constantes locais presentes, o padrão de `GOW3_WWS_EXEC_WIDS` passa a `710`;
+sem elas nada muda (`700`). `GOW3_WWS_EXEC_WIDS=700` desliga. Ganho medido: ~+0,5–0,65 q/s (cerca de 1,5%).
 
 ## Instruções antigas (outubro de 2026), mantidas como registro
 

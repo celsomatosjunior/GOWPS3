@@ -58,6 +58,7 @@ medidas deste projeto rodam pelo `rodar`.
 | RSX do RPCS3 (ponte `gpu/`) | exe (build com `--rsx-rpcs3`) | — | `PS3_RSX=live` volta ao live draw D3D12 |
 | Executor Wws próprio nas listas EDGE | exe | — | `GOW3_WWS_EXEC=0` |
 | GETs do módulo EDGE sem o caminho do canal | exe | — | `GOW3_WWS_ATALHO=0` |
+| Executor nativo do ModelServerPrep (wid 4, forma b260), desde 17/12/2026 | exe, só com as constantes locais `gow3_wws_const_b260.h` | wid 4 no gerenciador traduzido | `GOW3_WWS_EXEC_WIDS=700` |
 | Módulo SPU independente de posição traduzido | exe (build com `--spu-pic`) | — | `SPU_PIC=0` (`SPU_PIC=2` = sombra) |
 | Listas EDGE e RenderJobs em até 3 SPUs, BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2`) | rodar | uma SPU por lista: mais lento | valor vazio |
 | Instância SPURS "Little" com 2 SPUs (`SPURS_NSPUS=Little:2`) | rodar | 1 SPU: mais lento | valor vazio |
