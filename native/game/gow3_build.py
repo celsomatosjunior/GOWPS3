@@ -112,6 +112,29 @@ def check_tools(env: dict) -> list[str]:
     return missing
 
 
+def check_cxx(env: dict, work: Path) -> str | None:
+    """Compila um .cpp mínimo com <vector> antes do CMake: uma combinação de compilador e STL incompatível (o
+    STL1000 da STL do VS com um Clang mais antigo, por exemplo) aparece aqui em segundos, com a mensagem do
+    compilador, em vez de depois de minutos de compilação. Devolve None se compilou, senão o erro."""
+    d = work / "logs"
+    d.mkdir(parents=True, exist_ok=True)
+    src = d / "teste_cxx.cpp"
+    src.write_text("#include <vector>\n#include <string>\nint main() { std::vector<std::string> v{\"ok\"}; "
+                   "return (int)v.size() - 1; }\n", encoding="utf-8")
+    if os.name == "nt":
+        cmd = ["clang-cl", "/nologo", "/std:c++20", "/EHsc", "/c", str(src), f"/Fo{d / 'teste_cxx.obj'}"]
+    else:
+        cmd = ["clang++", "-std=c++20", "-c", str(src), "-o", str(d / "teste_cxx.o")]
+    exe = shutil.which(cmd[0], path=env.get("PATH"))
+    if exe is None:
+        return None  # check_tools já acusa a falta
+    proc = subprocess.run([exe] + cmd[1:], env=env, capture_output=True, text=True, errors="replace")
+    if proc.returncode == 0:
+        return None
+    ver = subprocess.run([exe, "--version"], env=env, capture_output=True, text=True, errors="replace").stdout
+    return (f"{exe}\n{ver.strip()}\n" + (proc.stdout + proc.stderr).strip()[-2000:])
+
+
 # ---------------------------------------------------------------------------------------------
 # passos
 # ---------------------------------------------------------------------------------------------
@@ -809,6 +832,10 @@ def step_projeto(args, work: Path, state: dict, progress):
     missing = check_tools(env)
     if missing:
         raise StepError("faltam ferramentas: " + ", ".join(missing) + " (winget install Kitware.CMake Ninja-build.Ninja)")
+    erro_cxx = check_cxx(env, work)
+    if erro_cxx:
+        raise StepError("o compilador C++ não compila um <vector> de teste (combinação compilador/STL incompatível? "
+                        "use o clang-cl do próprio Visual Studio):\n" + erro_cxx)
     cmd = ["cmake", "-S", proj, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
            f"-DPS3RECOMP_DIR={Path(args.ps3recomp).resolve()}", f"-DRECOMP_DIR={ppu_reg_locais_dir(args, state)}"] + cc
     if args.spu_dir:

@@ -38,6 +38,7 @@ de hoje.
 | Perfil do runtime (`rt.profdata`) | 07/12/2026 | `--runtime-pgo gerar`, rodada de perfil, `llvm-profdata merge`, `--runtime-pgo <perfil>` | ~+1,1 q/s reais (16 pares, 07/12) |
 | Build incremental | 09/12/2026 | automático (`--do-zero` desliga) | o `projeto` troca só os `.cpp` alterados; um build de 5 min caiu para 1 min 42 s (medido uma vez) |
 | Rotação do log de cada passo | 09/12/2026 | automático | o log anterior vai para `<passo>.anterior.log` (o `compilar.log` chegou a 20 GB em semanas de builds) |
+| Teste do compilador C++ antes do CMake | 17/12/2026 | automático no passo `projeto` | compila um `.cpp` com `<vector>`; uma combinação compilador/STL incompatível (ex.: STL1000) para em segundos com a mensagem do compilador |
 
 ## Parcial
 
