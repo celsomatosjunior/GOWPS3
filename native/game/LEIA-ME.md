@@ -117,6 +117,12 @@ O `gow3_libsre_lle.cpp` carrega o `libsre_image.bin` de junto do `.exe`, sem emb
 python <GOWPS3>\native\game\gow3_build.py --jogo "<jogo>" --ps3recomp <trabalho>\ps3recomp --trabalho <trabalho> --pular-videos --spu-jobs <trabalho>\spu_jobs --spu-dir <trabalho>\spu_dir --ffmpeg <ffmpeg> --rsx-rpcs3 <trabalho>\gpu-build
 ```
 
+Para parar um build no meio: Ctrl+C, ou crie o arquivo `<trabalho>\CANCELAR`. Só a árvore de processos daquele build é
+encerrada; a tradução e o executável anteriores continuam valendo. O executável de um build bem-sucedido é publicado em
+`<trabalho>\saida` (com `manifesto.json` e o SHA-256); um build que falhou ou foi cancelado não publica nada.
+`logs\execucoes.jsonl` registra cada etapa (entradas, saídas, resultado, motivo). Com `--retomar`, `carregar` e
+`traduzir` são pulados quando as entradas e as saídas publicadas não mudaram; a compilação retoma pelo ninja.
+
 O que o `gow3_build.py` faz, no seu computador e sobre a sua cópia do jogo:
 
 | Passo | O que faz |

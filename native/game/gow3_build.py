@@ -31,6 +31,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import gow3_build_seguro as SEG  # noqa: E402  (cancelamento seguro, trava, publicação, registro, retomada)
 ANALYZER = HERE.parent / "analyzer"
 STEPS = ["elf", "carregar", "traduzir", "projeto", "compilar", "rodar"]
 
@@ -59,8 +61,11 @@ def run(cmd, work: Path, step: str, env=None, cwd=None, timeout=None) -> subproc
     with open(lp, "a", encoding="utf-8", errors="replace") as f:
         f.write(f"\n$ {' '.join(str(c) for c in cmd)}\n")
         f.flush()
-        proc = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, env=env, cwd=cwd,
-                              timeout=timeout)
+        try:
+            proc = SEG.roda_arvore(cmd, f, env=env, cwd=cwd, timeout=timeout, trabalho=work)
+        except SEG.Cancelado as c:
+            f.write(f"(interrompido: {c})\n")
+            raise
         f.write(f"(código {proc.returncode})\n")
     return proc
 
@@ -264,16 +269,19 @@ def fim_do_codigo_por_secoes(elf: Path) -> int | None:
 
 def step_carregar(args, work: Path, state: dict, progress):
     elf = Path(state["elf"])
-    out = work / "analise"
-    out.mkdir(parents=True, exist_ok=True)
+    final = work / "analise"
+    SEG.recupera_pasta(final)
+    out = SEG.pasta_nova(final)     # gera em analise.novo; a analise/ anterior só sai depois do sucesso
     proc = run([sys.executable, Path(args.ps3recomp) / "tools" / "ppu_loader.py", elf, "-o", out], work, "carregar")
     if proc.returncode:
         raise StepError("ppu_loader falhou:\n" + tail(log_path(work, "carregar")))
     stem = elf.stem
+    for k in ("functions", "imports", "image", "loader"):
+        if not (out / f"{stem}.{k}.json").is_file():
+            raise StepError(f"ppu_loader não gerou {stem}.{k}.json")
+    SEG.publicar_pasta(out, final)
+    out = final
     files = {k: out / f"{stem}.{k}.json" for k in ("functions", "imports", "image", "loader")}
-    for k, p in files.items():
-        if not p.is_file():
-            raise StepError(f"ppu_loader não gerou {p.name}")
     funcs = json.loads(files["functions"].read_text())
     imports = json.loads(files["imports"].read_text())
     image = json.loads(files["image"].read_text())
@@ -296,9 +304,9 @@ def step_carregar(args, work: Path, state: dict, progress):
 
 
 def step_traduzir(args, work: Path, state: dict, progress):
-    out = work / "recompiled"
-    if out.exists():
-        shutil.rmtree(out)
+    final = work / "recompiled"
+    SEG.recupera_pasta(final)
+    out = SEG.pasta_nova(final)     # gera em recompiled.novo; a tradução anterior fica até esta terminar
     cmd = [sys.executable, Path(args.ps3recomp) / "tools" / "ppu_lifter.py", state["elf"],
            "--functions", state["functions_json"], "--hle-stubs", state["imports_json"],
            "--chunks", str(args.arquivos), "-o", out]
@@ -311,6 +319,10 @@ def step_traduzir(args, work: Path, state: dict, progress):
     proc = run(cmd, work, "traduzir")
     if proc.returncode:
         raise StepError("ppu_lifter falhou:\n" + tail(log_path(work, "traduzir")))
+    if not any(out.glob("*.cpp")) and not any(out.glob("*.c")):
+        raise StepError("ppu_lifter terminou sem gerar fontes")
+    SEG.publicar_pasta(out, final)
+    out = final
     srcs = sorted(out.glob("*.cpp")) + sorted(out.glob("*.c"))
     size = sum(p.stat().st_size for p in srcs)
     lines = 0
@@ -746,7 +758,9 @@ def reaproveita_iguais(proj: Path, antes: Path) -> tuple:
     iguais = mudados = 0
     if not antes.exists():
         return iguais, mudados
-    for f in proj.rglob("*"):
+    for i, f in enumerate(proj.rglob("*")):
+        if i % 256 == 0:
+            SEG.verifica_cancelamento(proj.parent)
         if not f.is_file():
             continue
         g = antes / f.relative_to(proj)
@@ -770,6 +784,7 @@ def step_projeto(args, work: Path, state: dict, progress):
         shutil.rmtree(proj.with_name(proj.name + ".antes"), ignore_errors=True)
     else:
         antes = guarda_projeto_antigo(proj)
+    SEG.verifica_cancelamento(work)
     shutil.copytree(Path(args.ps3recomp) / "templates" / "project", proj)
     cm = proj / "CMakeLists.txt"
     cm.write_text(cm.read_text(encoding="utf-8").replace("project(MyGameRecomp", "project(GOW3Native"), encoding="utf-8")
@@ -815,6 +830,7 @@ def step_projeto(args, work: Path, state: dict, progress):
                       encoding="utf-8")
     if args.spu_jobs:
         add_spu_jobs(args, proj, cm)
+    SEG.verifica_cancelamento(work)
     spu_simd(args, cm)
     build = work / "build"
     env = dict(os.environ)
@@ -862,6 +878,9 @@ def step_compilar(args, work: Path, state: dict, progress):
     if vs:
         env.update(vs)
     progress("Compilando (a primeira vez leva de 20 a 60 minutos e usa bastante memória)...")
+    # Até esta compilação terminar, nenhum exe vale como resultado dela: o build/GOW3Native.exe pode ser o antigo (o
+    # ninja só religa no fim). O resultado é a pasta <trabalho>/saida, publicada só depois do sucesso.
+    state.pop("exe", None); state.pop("exe_sha256", None)
     t0 = time.time()
     cmd = ["cmake", "--build", state["build_dir"]]
     if args.jobs:
@@ -883,12 +902,20 @@ def step_compilar(args, work: Path, state: dict, progress):
     exe = next((p for p in Path(state["build_dir"]).glob("GOW3Native*") if p.suffix in (".exe", "")), None)
     if exe is None:
         raise StepError("compilação terminou sem GOW3Native")
-    state.update(exe=str(exe), exe_bytes=exe.stat().st_size)
+    if exe.stat().st_mtime < t0 - 1 and "ninja: no work to do" not in text:
+        raise StepError(f"compilação terminou sem religar {exe.name} (o arquivo é de antes desta compilação)")
     if args.lle_libsre:
         shutil.copy2(Path(args.lle_libsre) / "libsre_image.bin", exe.parent / "libsre_image.bin")
     if args.ffmpeg:   # as DLLs LGPL do FFmpeg ao lado do .exe (ficam no PC do usuário)
         for dll in (Path(args.ffmpeg) / "bin").glob("*.dll"):
             shutil.copy2(dll, exe.parent / dll.name)
+    imp = SEG.Impressoes(work)
+    sha = imp.arquivo(exe); imp.salva()
+    mapa = exe.with_suffix(".map")
+    SEG.publicar_arquivos([exe] + ([mapa] if mapa.is_file() else []), work / "saida",
+                          {"exe": exe.name, "sha256": sha, "bytes": exe.stat().st_size,
+                           "hora": time.strftime("%Y-%m-%d %H:%M:%S"), "entradas": state.get("_entradas_compilar")})
+    state.update(exe=str(exe), exe_bytes=exe.stat().st_size, exe_sha256=sha, saida=str(work / "saida"))
     progress(f"Executável: {exe} ({exe.stat().st_size / 1e6:.0f} MB) em {state['build_seconds'] // 60} min")
 
 
@@ -1153,6 +1180,12 @@ def step_executor(args, work: Path, state: dict, progress):
     progress("executor pronto: rode --passos projeto,compilar")
 
 
+def step_jobs(args, work: Path, state: dict, progress):
+    """Passo opcional: módulos de job Wws gerados e completados no PC do usuário, com cobertura (gow3_jobs.py)."""
+    import gow3_jobs
+    gow3_jobs.step_jobs(args, work, state, progress, step_rodar, run, StepError)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--jogo", help="pasta do jogo (a que contém PS3_GAME)")
@@ -1167,6 +1200,8 @@ def main() -> int:
                     help="passo executor: execuções gravadas (~1 MB cada)")
     ap.add_argument("--segundos-ciclos", type=int, default=300,
                     help="duração da execução do passo ciclos (opcional; ver step_ciclos)")
+    ap.add_argument("--segundos-jobs", type=int, default=420,
+                    help="duração da rodada de captura do passo jobs (roteiro fixo: Novo Jogo e ataques)")
     ap.add_argument("--segundos-sementes", type=int, default=300,
                     help="duração da execução do passo sementes (opcional; ver step_sementes)")
     ap.add_argument("--arquivos", type=int, default=96, help="arquivos .cpp da tradução (mais = menos memória por arquivo)")
@@ -1269,7 +1304,16 @@ def main() -> int:
     ap.add_argument("--spu-simd", choices=["avx2", "sse41"], default="avx2",
                     help="SIMD do host no código SPU traduzido: avx2 (padrão, com FMA3) ou sse41 (CPUs sem AVX2)")
     ap.add_argument("--spu-dir", help="SPU_DIR já montada (programas SPU e policy modules recompilados por fora)")
+    ap.add_argument("--retomar", action="store_true",
+                    help="pula carregar/traduzir quando a última execução deles terminou bem, as entradas são as mesmas e "
+                         "as saídas ainda são as publicadas (logs/execucoes.jsonl); o compilar retoma pelo ninja")
     args = ap.parse_args()
+    # Saída num pipe com página de código (cp1252) não derruba o builder por um caractere de um log de erro.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     # Reserva da tarefa (só no PC do projeto: Projetos/GOW3_trabalho/ferramentas/reserva.py ao lado do checkout; o CI e
     # outros usuários não têm esse arquivo e não são afetados): sem o GOW3_RESERVA_TOKEN da reserva atual, recusa.
     reserva = HERE.parents[2] / "GOW3_trabalho" / "ferramentas" / "reserva.py"
@@ -1302,26 +1346,113 @@ def main() -> int:
 
     funcs = {"elf": step_elf, "carregar": step_carregar, "traduzir": step_traduzir, "projeto": step_projeto,
              "compilar": step_compilar, "rodar": step_rodar, "sementes": step_sementes,
-             "executor": step_executor, "ciclos": step_ciclos}
+             "executor": step_executor, "ciclos": step_ciclos, "jobs": step_jobs}
     steps = [s.strip() for s in args.passos.split(",") if s.strip()]
     for s in steps:
         if s not in funcs:
-            ap.error(f"passo desconhecido: {s} (passos: {', '.join(STEPS)}, sementes, executor)")
+            ap.error(f"passo desconhecido: {s} (passos: {', '.join(STEPS)}, sementes, executor, ciclos, jobs)")
+    try:
+        trava = SEG.Trava(work).__enter__()
+    except RuntimeError as e:
+        progress(f"RECUSADO: {e}")
+        return 3
+    try:
+        return executa_passos(args, work, state, state_file, steps, funcs, progress)
+    finally:
+        trava.__exit__(None, None, None)
+
+
+def entradas_do_passo(s: str, args, work: Path, state: dict, imp) -> dict:
+    """O que determina a saída de cada passo (impressões); vai para logs/execucoes.jsonl e decide o --retomar."""
+    e = {}
+    elf = Path(state["elf"]) if state.get("elf") else None
+    ps3r = SEG.estado_git(Path(args.ps3recomp))
+    if s == "elf":
+        e = {"jogo": args.jogo, "elf": args.elf, "pular_videos": args.pular_videos, "patch_rpcs3": args.patch_rpcs3}
+    elif s in ("carregar", "traduzir") and elf and elf.is_file():
+        e = {"elf": imp.arquivo(elf), "ps3recomp": ps3r}
+        if s == "traduzir":
+            e.update(arquivos=args.arquivos, toc=args.toc, code_end=state.get("code_end"),
+                     functions=imp.arquivo(Path(state["functions_json"])) if state.get("functions_json") else None,
+                     imports=imp.arquivo(Path(state["imports_json"])) if state.get("imports_json") else None)
+    elif s in ("projeto", "compilar"):
+        so_rodar = {"passos", "segundos", "retomar", "executor_inicio", "executor_execucoes", "segundos_ciclos",
+                    "segundos_sementes", "segundos_jobs"}
+        e = {"opcoes": imp.valor({k: v for k, v in vars(args).items() if k not in so_rodar}), "ps3recomp": ps3r,
+             "gowps3": SEG.estado_git(HERE.parents[1]),
+             "traducao": (SEG.Registro(work).ultima("traduzir", "ok") or {}).get("saidas")}
+    return e
+
+
+def saidas_do_passo(s: str, work: Path, state: dict, imp) -> dict:
+    if s == "carregar" and state.get("functions_json"):
+        d = Path(state["functions_json"]).parent
+        return {"analise": imp.pasta(d, "*.json")} if d.is_dir() else {}
+    if s == "traduzir" and state.get("recomp_dir") and Path(state["recomp_dir"]).is_dir():
+        return {"recompiled": imp.pasta(Path(state["recomp_dir"]))}
+    if s == "compilar" and state.get("exe_sha256"):
+        return {"exe": state["exe_sha256"]}
+    return {}
+
+
+def executa_passos(args, work, state, state_file, steps, funcs, progress) -> int:
+    reg = SEG.Registro(work)
+    imp = SEG.Impressoes(work)
+    pedido = work / SEG.CANCELAR
+    if pedido.exists():   # pedido de uma execução anterior: não vale para esta
+        pedido.unlink()
+        progress(f"{SEG.CANCELAR} antigo removido (era de uma execução anterior)")
+    for d in ("analise", "recompiled", "saida"):
+        m = SEG.recupera_pasta(work / d)
+        if m:
+            progress(m)
     ok = True
     for s in steps:
         progress(f"== {s} ==")
         t0 = time.time()
+        entradas = entradas_do_passo(s, args, work, state, imp)
+        if s == "compilar":
+            state["_entradas_compilar"] = entradas
+        if args.retomar and s in ("carregar", "traduzir"):
+            # a última execução BEM-SUCEDIDA: as que falharam ou foram canceladas não publicaram nada
+            ult = reg.ultima(s, "ok")
+            if (ult and ult.get("entradas") == entradas and entradas
+                    and ult.get("saidas") and saidas_do_passo(s, work, state, imp) == ult.get("saidas")):
+                progress(f"{s}: retomado (mesmas entradas; saídas publicadas intactas)")
+                reg.grava({"etapa": s, "fase": "fim", "resultado": "ok", "retomado": True, "entradas": entradas,
+                           "saidas": ult["saidas"], "hora": time.strftime("%Y-%m-%d %H:%M:%S"), "segundos": 0})
+                continue
+        reg.grava({"etapa": s, "fase": "inicio", "entradas": entradas, "hora": time.strftime("%Y-%m-%d %H:%M:%S")})
+        resultado, motivo = "ok", None
         try:
+            if pedido.exists():
+                raise SEG.Cancelado(f"pedido de cancelamento ({pedido}) antes do passo")
             funcs[s](args, work, state, progress)
             state.setdefault("steps", {})[s] = {"ok": True, "seconds": round(time.time() - t0)}
+        except SEG.Cancelado as error:
+            resultado, motivo = "cancelado", str(error)
+        except KeyboardInterrupt:
+            resultado, motivo = "cancelado", "Ctrl+C"
         except (StepError, subprocess.SubprocessError, OSError) as error:
-            state.setdefault("steps", {})[s] = {"ok": False, "seconds": round(time.time() - t0), "error": str(error)[:4000]}
-            progress(f"FALHOU em {s}: {error}")
+            resultado, motivo = "falhou", str(error)[:4000]
+        if resultado != "ok":
+            state.setdefault("steps", {})[s] = {"ok": False, "seconds": round(time.time() - t0), "error": motivo,
+                                                 "resultado": resultado}
+            progress(f"{'CANCELADO' if resultado == 'cancelado' else 'FALHOU'} em {s}: {motivo}")
             ok = False
+        reg.grava({"etapa": s, "fase": "fim", "resultado": resultado, "motivo": motivo, "entradas": entradas,
+                   "saidas": saidas_do_passo(s, work, state, imp) if resultado == "ok" else {},
+                   "hora": time.strftime("%Y-%m-%d %H:%M:%S"), "segundos": round(time.time() - t0)})
+        imp.salva()
+        state.pop("_entradas_compilar", None)
         state_file.write_text(json.dumps(state, indent=1, ensure_ascii=False), encoding="utf-8")
         if not ok:
             break
-    progress("TUDO CERTO" if ok else "PAROU (veja logs\\ e estado.json)")
+    if ok:
+        progress("TUDO CERTO")
+    else:
+        progress("PAROU (veja logs\\ e estado.json)" + ("" if "exe" in state else
+                 "; nenhum executável novo foi publicado (o último bom continua em saida\\)"))
     return 0 if ok else 1
 
 
