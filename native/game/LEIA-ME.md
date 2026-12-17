@@ -89,6 +89,9 @@ dele) ou pedindo ao seu RPCS3. O projeto não contém chaves; a conversão é fe
    ```powershell
    python <trabalho>\ps3recomp\tools\lift_jobmods.py --engine-elf <trabalho>\EBOOT.ELF --base-zero --out <trabalho>\spu_jobs --register <trabalho>\spu_jobs\jobmods_register.c
    ```
+   Ou pelo builder (17/12): `--passos jobs --spu-jobs <trabalho>\spu_jobs` com a pasta vazia faz a mesma tradução;
+   depois de compilar, `--passos jobs` de novo roda o jogo por um roteiro fixo, grava `<trabalho>\jobs\cobertura.json`
+   e retraduz com as sementes. Repita compilar + jobs; a cobertura ainda não converge (ver REPRODUTIBILIDADE.md).
 
 ### 2.5 libsre (LLE seletivo da LFQueue)
 

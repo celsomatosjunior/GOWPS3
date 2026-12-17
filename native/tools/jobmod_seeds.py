@@ -9,6 +9,7 @@ EBOOT.ELF, dão o EA do módulo e, pelo manifesto de uma tradução com --base-z
 """
 import argparse
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -52,7 +53,9 @@ def main():
         so_imagem = arq in args.falhas
         for linha in open(arq):
             f = linha.split()
-            if len(f) < 4 or not f[3].startswith("hdr="):
+            # o runtime escreve de várias threads: uma linha cortada ou misturada é ignorada
+            if (len(f) < 4 or not f[3].startswith("hdr=") or not re.fullmatch(r"[0-9A-Fa-f]{32}", f[3][4:])
+                    or not re.fullmatch(r"0x[0-9A-Fa-f]+", f[1])):
                 continue
             pc = int(f[1], 16)
             if pc < 0x4000:

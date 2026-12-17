@@ -46,8 +46,27 @@ de hoje.
 | Item | O que existe | O que falta |
 |---|---|---|
 | Perfil do runtime | o passo de gerar e usar | um roteiro fixo para a rodada de perfil (o mesmo do benchmark) |
-| Pasta dos módulos de job (`--spu-jobs`) | os módulos saem de uma rodada (`wws_dump.py`) | um passo `jobs` que rode o jogo pelo roteiro, recolha os módulos e confira a cobertura |
+| Pasta dos módulos de job (`--spu-jobs`), passo `jobs` (17/12/2026) | `--passos jobs --spu-jobs <pasta>`: com a pasta vazia traduz os 24 módulos embutidos no EBOOT do usuário (conferido: os mesmos 24, nome, assinatura e tamanho, da pasta do desenvolvimento); depois, com o exe compilado, roda o jogo por um roteiro fixo de botões (X = Novo Jogo, ataques; 420 s), grava `<trabalho>\jobs\cobertura.json` (por módulo: entradas no interpretador e desvios sem destino; sinais do roteiro) e retraduz com as sementes somadas; `--jobs-reusar-captura` reprocessa a última captura | **não converge**: na 2ª volta (17/12) 7 módulos caíram a 0 entradas e o 912f de 26 para 3, mas o `baf5d88ebb3b` ficou com ~1.800 entradas no interpretador nas duas voltas (as sementes não o resolvem; causa não investigada) e as sementes novas foram 1.583 → 327; o roteiro sem leitura de tela chega ao menu, Novo Jogo e carregamento, não ao combate da horda; a pasta usada pela referência (`spu_jobs2`) não tem origem reproduzível registrada |
 | Especificação do `--spu-pic` (+2,2 a +3,1 q/s, 04/12) | a ferramenta genérica `spu_pic_lift.py` (ps3recomp); a especificação foi escrita à mão | um passo `spupic` que ache no EBOOT do usuário os módulos SPU independentes de posição (assinatura da entrada + tamanho) e escreva a especificação |
+
+## O que falta para reproduzir o desempenho da referência (17/12/2026)
+
+A referência atual (`exe_e4i`, ~35–38 q/s reais nos cenários v1.4) é compilada com as opções abaixo. Para cada uma, o
+que uma instalação limpa tem hoje:
+
+| Entrada da referência | Como é gerada hoje | Falta |
+|---|---|---|
+| `--spu-jobs spu_jobs2` (módulos de job com sementes) | passo `jobs` (acima), iterado | convergência (módulo `baf5d88ebb3b`); um roteiro que chegue ao combate; conferir que a pasta gerada dá o mesmo desempenho da `spu_jobs2` (A/B) |
+| constantes do executor Wws (`wws_exec/gow3_wws_const.h`) | passo `executor` | — (gerador existe) |
+| constantes da wid 4, forma b260 (`gow3_wws_const_b260.h`, E4) | manual (despejos `SPU_WWSDUMP` + `wws_gera_const_b260.py`) | um passo que faça os despejos pelo roteiro |
+| `--spu-fundir-ciclo @ciclos_auto.txt` | passo `ciclos` (gera `ciclos/ciclos.txt`) | conferir que o passo reproduz o `ciclos_auto.txt` usado |
+| `--spu-pic @spu_pic.txt` | escrito à mão | passo `spupic` (tabela "Parcial") |
+| `--ppu-reg-locais ppu_rl_337.txt` | lista à mão (amostragem + `ppu_rl_diff`) | passo `perfil-ppu` (tabela "Planejado") |
+| `--runtime-pgo rt.profdata` | manual (rodada de perfil) | roteiro fixo da rodada de perfil |
+| ganchos EDGE nativos (`edge_nativo/`) | locais, não publicados | decisão do Celso sobre publicar os núcleos; gerador por assinatura |
+| variáveis que só o passo `rodar` define (`SPURS_*`, `SPU_*`, `GCM_*`) | `step_rodar` | embutir no exe (item "Pacote final") |
+
+Nenhuma instalação limpa foi medida com todos esses passos; os ganhos medidos em datas diferentes não se somam.
 
 ## Planejado (não implementado)
 

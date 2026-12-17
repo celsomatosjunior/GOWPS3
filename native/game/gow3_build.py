@@ -1202,6 +1202,8 @@ def main() -> int:
                     help="duração da execução do passo ciclos (opcional; ver step_ciclos)")
     ap.add_argument("--segundos-jobs", type=int, default=420,
                     help="duração da rodada de captura do passo jobs (roteiro fixo: Novo Jogo e ataques)")
+    ap.add_argument("--jobs-reusar-captura", action="store_true",
+                    help="passo jobs sem rodar o jogo: reprocessa os registros da última captura (<trabalho>/jobs)")
     ap.add_argument("--segundos-sementes", type=int, default=300,
                     help="duração da execução do passo sementes (opcional; ver step_sementes)")
     ap.add_argument("--arquivos", type=int, default=96, help="arquivos .cpp da tradução (mais = menos memória por arquivo)")
@@ -1377,7 +1379,7 @@ def entradas_do_passo(s: str, args, work: Path, state: dict, imp) -> dict:
                      imports=imp.arquivo(Path(state["imports_json"])) if state.get("imports_json") else None)
     elif s in ("projeto", "compilar"):
         so_rodar = {"passos", "segundos", "retomar", "executor_inicio", "executor_execucoes", "segundos_ciclos",
-                    "segundos_sementes", "segundos_jobs"}
+                    "segundos_sementes", "segundos_jobs", "jobs_reusar_captura"}
         e = {"opcoes": imp.valor({k: v for k, v in vars(args).items() if k not in so_rodar}), "ps3recomp": ps3r,
              "gowps3": SEG.estado_git(HERE.parents[1]),
              "traducao": (SEG.Registro(work).ultima("traduzir", "ok") or {}).get("saidas")}
@@ -1435,6 +1437,10 @@ def executa_passos(args, work, state, state_file, steps, funcs, progress) -> int
             resultado, motivo = "cancelado", "Ctrl+C"
         except (StepError, subprocess.SubprocessError, OSError) as error:
             resultado, motivo = "falhou", str(error)[:4000]
+        except Exception as error:   # erro inesperado de uma etapa: registrado como falha, com o tipo
+            import traceback
+            traceback.print_exc()
+            resultado, motivo = "falhou", f"{type(error).__name__}: {error}"[:4000]
         if resultado != "ok":
             state.setdefault("steps", {})[s] = {"ok": False, "seconds": round(time.time() - t0), "error": motivo,
                                                  "resultado": resultado}
