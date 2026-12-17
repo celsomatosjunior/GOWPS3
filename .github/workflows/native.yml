@@ -96,13 +96,16 @@ jobs:
           CI: "1"
         run: |
           : > ../lifter_suites_windows.txt
-          pass=0; fail=0
+          pass=0; skip=0; fail=0
           for t in tools/test_*.py; do
             echo "--- $t" >> ../lifter_suites_windows.txt
-            if python "$t" > suite.txt 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo "FALHOU $t"; fi
+            if python "$t" > suite.txt 2>&1; then
+              # "SKIP:" = a suíte não roda neste sistema (ex.: pthreads); conta à parte, nunca como aprovada
+              if grep -q '^SKIP:' suite.txt; then skip=$((skip+1)); echo "PULADA $t"; else pass=$((pass+1)); fi
+            else fail=$((fail+1)); echo "FALHOU $t"; fi
             tail -3 suite.txt >> ../lifter_suites_windows.txt
           done
-          echo "suítes: $pass passaram, $fail falharam" | tee -a ../lifter_suites_windows.txt
+          echo "suítes: $pass passaram, $skip puladas (rodam no job Linux), $fail falharam" | tee -a ../lifter_suites_windows.txt
           test "$fail" -eq 0
       - name: Andaime de boot PPU (verificação do próprio ps3recomp)
         working-directory: ps3recomp
@@ -150,6 +153,24 @@ jobs:
           python-version: '3.12'
       - name: Python do ps3recomp
         run: pip install -q -r ps3recomp/requirements.txt
+      - name: Suítes POSIX do lifter no Linux (as que o Windows pula, como a de pthreads)
+        working-directory: ps3recomp
+        env:
+          CI: "1"
+        run: |
+          : > ../lifter_suites_linux.txt
+          pass=0; skip=0; fail=0; failed=""
+          for t in tools/test_*.py; do
+            echo "--- $t" >> ../lifter_suites_linux.txt
+            if python "$t" > suite.txt 2>&1; then
+              if grep -q '^SKIP:' suite.txt; then skip=$((skip+1)); else pass=$((pass+1)); fi
+            else fail=$((fail+1)); failed="$failed $t"; echo "FALHOU $t"; fi
+            tail -3 suite.txt >> ../lifter_suites_linux.txt
+          done
+          echo "suítes (Linux): $pass passaram, $skip puladas, $fail falharam:$failed" | tee -a ../lifter_suites_linux.txt
+          # bloqueia pela suíte de pthreads, pulada no Windows; as demais ficam no relatório
+          # até a primeira execução mostrar quais já passavam no Linux
+          case " $failed " in *" tools/test_spu_event_producers.py "*) exit 1;; esac
       - name: Gerar (compilar para PowerPC, executar no QEMU, recompilar)
         run: python gow3/native/ppu_diff/run.py generate --ps3recomp ps3recomp --out bundle 2>&1 | tee generate.log
       - name: Compilar e executar o recompilado no Linux x64
@@ -160,7 +181,7 @@ jobs:
           python gow3/native/ppu_diff/run.py compare --bundle bundle --output bundle/out_linux.txt | tee compare_linux.txt
       - name: Guardar logs junto do pacote
         if: always()
-        run: cp -f generate.log compare_linux.txt toolchain_linux.txt bundle/ 2>/dev/null || true
+        run: cp -f generate.log compare_linux.txt toolchain_linux.txt lifter_suites_linux.txt bundle/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
