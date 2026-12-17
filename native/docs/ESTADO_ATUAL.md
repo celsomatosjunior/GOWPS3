@@ -1,6 +1,6 @@
 # Estado atual do GOW3 nativo
 
-**Atualizado em 15/12/2026.** Este é o único lugar com os números atuais de desempenho, a tabela "Ligado
+**Atualizado em 17/12/2026.** Este é o único lugar com os números atuais de desempenho, a tabela "Ligado
 por padrão" e os problemas conhecidos. Os outros documentos apontam para cá. Como medimos: [MEDICOES.md](MEDICOES.md).
 O diário: [../game/HISTORICO.md](../game/HISTORICO.md).
 
@@ -11,16 +11,16 @@ O diário: [../game/HISTORICO.md](../game/HISTORICO.md).
 > protocolos v1.3/v1.4). Parte do que falta para chegar perto do desenvolvimento ainda não tem gerador. Detalhes em
 > [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md).
 
-## 1. Versão funcional (15/12/2026)
+## 1. Versão funcional (17/12/2026)
 
-- **GOWPS3:** ramo `native-recomp`, estado publicado em 15/12/2026 (o código nativo não mudou desde o
-  `ed77353` de 11/12; de lá para cá só documentação). O ramo `main` do GOWPS3 é a
+- **GOWPS3:** ramo `native-recomp`, publicado em 17/12/2026 com o executor nativo do ModelServerPrep (E4, commit
+  `88da0d1`; ver seção 4). Antes disso o código nativo não mudava desde o `ed77353` de 11/12. O ramo `main` do GOWPS3 é a
   etapa do launcher; só o README é espelhado nele. O código nativo está no `native-recomp` (e no `main` do
   repositório compartilhado).
 - **ps3recomp:** ramo local de trabalho `integra-17nov`. O que vai para o repositório são os patches
   `native/ps3recomp-*.patch` sobre o ps3recomp `4e8f3ca8`.
-- **Executável de referência:** `exe_est10` (sha256 `61760244f190e85f…`, compilado em 09/12/2026): o padrão "sk2"
-  (núcleos EDGE do skinning de 08/12) com a sombra instrumentada desligada.
+- **Executável de referência:** `exe_e4i` (sha256 `e4489f1f2249dec0…`, compilado em 17/12/2026 dos fontes
+  integrados): as mesmas opções do `exe_est10` (09/12/2026, padrão "sk2") mais a E4 ligada por padrão.
 
 ## 2. Resultados atuais por cenário
 
@@ -30,6 +30,11 @@ Protocolo v1.4, cache de shaders quente, executável de referência. São refer�
 |---|---|---|---|---|---|
 | Gaia, horda (save congelado) | 10/12/2026, cc1 (15 rodadas, rodada de 200 s) | 38,06 | 16,0 | 41,7 | 20,5 |
 | Gaia, início em Novo Jogo (God) | 10/12/2026, cc1 (15 rodadas) | 38,27 | 23,7 | 37,4 | 5,4 |
+| Gaia, horda, com a E4 | 17/12/2026, A/B e4 (16 rodadas do lado com a chave) | 39,18 | 17,0 | 39,0 | 16,5 |
+| Gaia, Novo Jogo (God), com a E4 | 17/12/2026, A/B e4 (16 rodadas do lado com a chave) | 39,22 | 24,6 | 36,2 | 5,0 |
+
+As duas linhas de 17/12 vêm do lado "variante" do A/B da E4 (mesmo binário do `exe_e4i` com a chave ligada; ver
+[MEDICOES.md](MEDICOES.md), seção 10). Não se comparam diretamente às de 10/12 (outra série, outro dia).
 
 - Desde 11/12/2026 a rodada da horda dura 170 s; a janela medida é a mesma (120 s).
 - O Gaia em Titan (38,83 / 23,6 / 36,9 / 5,8; A/A aa5t, 10/12) fica guardado como referência e não é usado nas
@@ -38,7 +43,7 @@ Protocolo v1.4, cache de shaders quente, executável de referência. São refer�
 - O RPCS3 fez ~22 q/s na luta de referência antiga (05 e 11/11/2026). A comparação precisa ser refeita no mesmo
   cenário e com o PC livre antes de ser usada de novo.
 
-## 3. Ligado por padrão (conferido no código em 15/12/2026)
+## 3. Ligado por padrão (conferido no código em 15/12/2026; atualizado em 17/12/2026)
 
 **De onde vem cada valor.** Há quatro origens:
 - **exe:** padrão interno do executável (vale sempre, sem nenhuma variável);
@@ -59,6 +64,9 @@ medidas deste projeto rodam pelo `rodar`.
 | Executor Wws próprio nas listas EDGE | exe | — | `GOW3_WWS_EXEC=0` |
 | GETs do módulo EDGE sem o caminho do canal | exe | — | `GOW3_WWS_ATALHO=0` |
 | Executor nativo do ModelServerPrep (wid 4, forma b260), desde 17/12/2026 | exe, só com as constantes locais `gow3_wws_const_b260.h` | wid 4 no gerenciador traduzido | `GOW3_WWS_EXEC_WIDS=700` |
+| Módulo reenviado sem comparação sob proteção de página (conferido no código em 17/12/2026; só age com `SPU_OVL_INCREMENTAL=1`, que vem do `rodar`) | exe | compara o reenvio inteiro | `SPU_OVL_PROT=0` |
+| Reenvio que passa do fim do slot: a parte dentro do slot, já igual, não é copiada (só com `SPU_OVL_INCREMENTAL=1`) | exe | copia o pedaço inteiro | `SPU_OVL_PARTIAL=0` |
+| Memória por thread do despacho indireto, com entradas negativas (conferido em 17/12/2026) | exe | resolve a cada desvio | `SPU_DISPATCH_CACHE=0`, `SPU_DCACHE_NEG=0` |
 | Módulo SPU independente de posição traduzido | exe (build com `--spu-pic`) | — | `SPU_PIC=0` (`SPU_PIC=2` = sombra) |
 | Listas EDGE e RenderJobs em até 3 SPUs, BatchJobList em até 2 (`SPURS_MAXCONT_WID=8:3,9:3,10:3,7:3,5:2`) | rodar | uma SPU por lista: mais lento | valor vazio |
 | Instância SPURS "Little" com 2 SPUs (`SPURS_NSPUS=Little:2`) | rodar | 1 SPU: mais lento | valor vazio |
@@ -131,6 +139,27 @@ conferida sem decodificação de vídeo e com o Kratos vivo.
 | E o ModelServerPrep (wid 4)? | Serial, ~10–11 ms por quadro, quase todo por baixo da EDGE: só ~1,7 ms aparecem além dela |
 | Dentro da EDGE, o que pesa? | O código do job é plano (a maior função tem ~1,5%). Por workload (15/12): EDGE = 40% código do job, 15% núcleos EDGE nativos, **28% runtime de execução** (trava global de linha 6,3%, FIFO 2,4%, busca de função 1,9%, canais, MFC, coerência), 10% memcpy. ModelServerPrep: 54% job, **34% runtime** |
 
+**E4: executor nativo do ModelServerPrep (16–17/12/2026; integrado, ligado por padrão com as constantes locais).**
+A forma b260 da wid 4 roda num executor em C que repete a sequência de canais, DMAs e atômicas do gerenciador Wws e
+recusa, antes da reserva, tudo o que sai do molde. A/B v1.4 de 16 pares: horda +0,53 q/s (t 2,99), Gaia/God +0,65
+(t 1,67), sem regressão. Validação diferencial isolada, 50 inicializações, combate e saves em
+[VALIDACAO.md](VALIDACAO.md). Triagens anteriores (W5, W7, W8) em [MEDICOES.md](MEDICOES.md), seção 10.
+
+**O2: política da proteção do módulo reenviado (17/12/2026; desligada, à espera de decisão do Celso).** A proteção
+de página entrava em descanso de 10 s nos slots em que uma DMA de dados cai na primeira página do código, e nesse
+tempo cada reenvio era comparado inteiro (~2,5 GB/s). A O2 só deixa descansar a proteção que não rendeu (< 64
+comparações puladas antes da falta). Pretende preservar o comportamento: o que é pulado continua sendo só o que a
+proteção cobre, e a auditoria (1 em 256) seguiu sem diferença; não está demonstrada exata, só sustentada por essas
+evidências. Comparação inteira −72%, 30/30 inicializações. Triagem conflitante: horda +0,85 q/s mas quadros ≥ 50 ms
+pior (+1,0 por rodada, ~+7%); Gaia/God −0,46 q/s (−1,17%, além da margem de 1%), com 1% low, p99 e quadros lentos
+melhores. O perfil com e sem a chave em Gaia mostra o memcmp da thread crítica −2,4 pontos e o código dos jobs +12%,
+sem custo novo. Fica fora até a resposta. (A O1, que excluía a página de borda da proteção, piorou e foi arquivada.)
+
+**Cuidado ao ler perfis:** o `GOW3_PROF` suspende cada thread para ler o RIP. Se suspende quem segura uma trava, as
+outras giram durante a suspensão e aparecem girando; por isso ele não mede corretamente a espera em travas (no
+`spu_lockline_lock`, 75–81% das amostras no giro, contra 1,8–2,3% de espera medida por TSC). Para custo de
+sincronização vale a sonda de TSC.
+
 **Trava global de linha (15/12/2026, medida e testada).** Sondas no Gaia/God: espera na trava = 0,65% do tempo
 total (1,8–2,3% nas SPUs mais ocupadas, ~200 mil tomadas/s cada); microbenchmark: ~20 ns por adquirir+liberar sem
 disputa. O candidato C1′ (WrEventAck só toma a trava quando o ack inclui LR; `SPU_ACK_TRAVA_LR`, ramo local
@@ -166,10 +195,12 @@ Próximo alvo: o código do job e o runtime de execução fora da trava (40%/54%
   foi reaberta na tarde de 11/12 e uma rodada com toques rápidos de Círculo não abriu a grade; depois foi suspensa,
   com foco só em Gaia, até chegarem saves novos. Não é defeito confirmado do port nem campanha validada.
 
-## 7. Próximos marcos (15/12/2026)
+## 7. Próximos marcos (17/12/2026)
 
 - 30 q/s reais: alcançado em 04/12/2026 no contador da época. 45 e 60 q/s reais: em aberto (meta: 60 estáveis).
-- pa1 fechado (inconclusivo, desligado). Alvos maiores: o custo de execução do runtime nas SPUs (EDGE e
-  ModelServerPrep), e a colisão no PPU no início do combate.
+- pa1 fechado (inconclusivo, desligado). E4 integrada (17/12). O2 desligada, com pergunta ao Celso.
+- Próximo alvo: o código traduzido dos jobs da EDGE (41% das threads da EDGE; nas instruções amostradas, 21%
+  derramamento para a pilha e 10% pshufb). Primeiro experimento: alocação de registradores só nas fontes SPU da
+  EDGE, validado por reprodução dos jobs, 30 inicializações e triagem.
 - Campanha além da Tumba de Ares: parada até chegarem saves novos.
 - Instalação para terceiros: geradores que faltam (ver [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md)).

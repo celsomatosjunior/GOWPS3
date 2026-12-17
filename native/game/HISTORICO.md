@@ -75,6 +75,7 @@ contam cada quadro duas vezes; as entradas desse período que citam essas taxas 
 - 12/12/2026: a colisão do início do combate pesa pelo número de chamadas; 0x247E5C sem série própria.
 - 15/12/2026: onde vai o tempo da EDGE e do ModelServerPrep; um único chat responsável.
 - 16–17/12/2026: executor nativo do ModelServerPrep (wid 4) validado e integrado.
+- 17/12/2026: proteção do módulo reenviado (O1 arquivada, O2 desligada) e o GOW3_PROF diante de travas.
 
 ### [Instruções antigas](#instruções-antigas-outubro-de-2026-mantidas-como-registro)
 - Guia de instalação de outubro de 2026 (não vale mais)
@@ -2781,6 +2782,31 @@ usuário (`native/tools/wws_gera_const_b260.py`), nunca no repositório.
 
 **Integrado em 17/12/2026:** com as constantes locais presentes, o padrão de `GOW3_WWS_EXEC_WIDS` passa a `710`;
 sem elas nada muda (`700`). `GOW3_WWS_EXEC_WIDS=700` desliga. Ganho medido: ~+0,5–0,65 q/s (cerca de 1,5%).
+
+### 17/12/2026: proteção do módulo reenviado (O1 arquivada, O2 desligada) e o GOW3_PROF diante de travas.
+
+**Perfil da nova referência (exe_e4i).** A wid 4 caiu ~9% em amostras. Na EDGE, o maior custo do runtime que ainda
+dava para atacar era o memcmp do módulo reenviado: sondas locais mostraram ~25 GB por 10 s de comparação inteira
+com a proteção de página "caída" (valid, sem prot). Todas as faltas vinham da primeira página do slot de código,
+escrita pelo memcpy de uma DMA de dados; cada proteção rendia ~2.000 comparações puladas antes da falta, mas acima de
+64 faltas em 10 s o slot descansa 10 s, e depois de 32 tentativas só tenta 1 vez em 256.
+- **O1** (tirar da proteção a página de borda que falha): as faltas sumiram, mas a comparação inteira subiu para
+  42–45 GB por 10 s — slots pequenos ficavam sem página inteira para proteger e nunca voltavam. Arquivada.
+- **O2** (o descanso e o limitador só para proteção que não rendeu: < 64 pulos antes da falta): comparação inteira
+  −72%, auditorias sem diferença, 30/30 inicializações. Pretende preservar o comportamento (pula só o que a proteção
+  cobre); isso é sustentado pelas evidências, não demonstrado. Triagem conflitante (horda +0,85 q/s, mas quadros
+  ≥ 50 ms ~+7%; Gaia/God −0,46 q/s, −1,17%, com 1% low, p99 e lentos melhores); o perfil com e sem a chave em Gaia
+  mostra o memcmp da thread crítica −2,4 pontos e o código dos jobs +12%, sem custo novo. Pela regra, não vai ao
+  A/B: desligada, com pergunta ao Celso.
+
+**GOW3_PROF e travas.** O amostrador suspende as threads uma a uma; se suspende quem segura uma trava, as outras
+giram e aparecem girando. No `spu_lockline_lock`, 75–81% das amostras estavam no giro, contra 1,8–2,3% de espera
+pela sonda de TSC. O GOW3_PROF não mede espera em travas; para isso vale a sonda de TSC. A C2 (trava global)
+continua encerrada.
+
+**Próximo alvo.** O código traduzido dos jobs da EDGE (41% das threads da EDGE): nas instruções amostradas, 21% são
+derramamento para a pilha e 10% pshufb. A função mais quente é um laço com pipeline de software (16 leituras da LS
+por volta, ~100 registradores SPU vivos para 16 registradores x86).
 
 ## Instruções antigas (outubro de 2026), mantidas como registro
 

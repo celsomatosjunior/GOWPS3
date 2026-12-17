@@ -14,7 +14,7 @@ jogos e, aos poucos, aproveitando os recursos dos computadores atuais. O trabalh
 > **Nenhum arquivo do jogo, firmware ou chave está neste repositório.** Cada pessoa usa a própria cópia do jogo.
 > Projeto sem vínculo com a Sony Interactive Entertainment ou o Santa Monica Studio.
 
-## Onde estamos (11/12/2026)
+## Onde estamos (17/12/2026)
 
 | Área | Estado |
 |---|---|
@@ -24,15 +24,19 @@ jogos e, aos poucos, aproveitando os recursos dos computadores atuais. O trabalh
 | Gráficos | ✔ ponte com o RSX do RPCS3 (Vulkan) |
 | Jogo | ◐ testado no início de Gaia e no combate da horda; um save do RPCS3 abre a Tumba de Ares |
 | Saves | ✔ carregar, salvar, continuar depois de morrer e reabrir |
-| Desempenho | ◐ ~38–39 quadros reais por segundo nos dois benchmarks de Gaia, no computador de desenvolvimento |
+| Desempenho | ◐ ~39,2 quadros reais por segundo nos dois benchmarks de Gaia, no computador de desenvolvimento (17/12) |
 | Progressão contínua pela campanha | ○ não testada |
 | Instalação a partir do repositório | ◐ compila e roda; ainda não alcança o desempenho do desenvolvimento |
 | Beta público | ○ não disponível |
 
-**Atenção:** os ~38–39 quadros por segundo foram medidos no computador de desenvolvimento (Ryzen 9 5950X e Radeon
+**Atenção:** os ~39 quadros por segundo foram medidos no computador de desenvolvimento (Ryzen 9 5950X e Radeon
 RX 9070 XT), com dados que hoje só são gerados lá. Quem compila a partir deste repositório ainda não chega a esse
 número: o último teste de instalação limpa (02/12/2026, outro protocolo, uma só máquina) chegou a ~19. O que falta
 está em [Reprodutibilidade](native/docs/REPRODUTIBILIDADE.md).
+
+**Em que estamos trabalhando agora (17/12/2026):** o código traduzido dos jobs de geometria (EDGE) nos SPUs, que
+ocupa ~41% dessas threads; o primeiro experimento é a alocação de registradores só nas fontes SPU da EDGE. Uma
+mudança na proteção do módulo reenviado (O2) está desligada, à espera de decisão.
 
 Números, componentes ligados, experimentos em andamento e problemas abertos: [Estado atual](native/docs/ESTADO_ATUAL.md).
 
@@ -71,6 +75,7 @@ recompilação nativa; só este README é espelhado nele. Veja [docs/GOW3_PS3_PC
 | Novembro de 2026 | Ponte do RSX do RPCS3, executor Wws próprio, núcleos EDGE nativos, correções de sincronização, saves |
 | 17/11 → 08/12/2026 | De ~13 para ~35,7 quadros reais por segundo na luta de referência da época |
 | 09–11/12/2026 | Benchmark novo e congelado, com dois cenários de Gaia: ~38–39 quadros reais por segundo (outro protocolo; não se compara com a linha de cima) |
+| 17/12/2026 | Executor nativo do ModelServerPrep (wid 4): +0,53 q/s na horda (t 2,99) e +0,65 no início de Gaia; ~39,2 quadros reais por segundo nos dois cenários |
 
 Cada passo, com as medidas e os experimentos descartados: [Histórico](native/game/HISTORICO.md). A evolução por
 protocolo: [Medições](native/docs/MEDICOES.md).

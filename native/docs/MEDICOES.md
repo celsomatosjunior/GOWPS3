@@ -115,6 +115,13 @@ Nos 0–30 s do combate a média fica em ~36 q/s, contra 39–42 depois (curva d
 - `4:2` (03/12/2026): 32 q/s com imagem errada (a lista 4 tem dependência entre jobs). Rejeitado.
 - Rastro "início x depois" de Gaia (10/12/2026): ver §6.
 - Pares com carga externa na máquina (19/11/2026: um build de outro projeto no mesmo PC) foram descartados pela regra.
+- **`GOW3_PROF` e travas (17/12/2026):** o amostrador suspende cada thread para ler o RIP (com `GOW3_PROF_WID`,
+  suspende todas e solta as de outra wid). Se suspende quem segura uma trava, as outras giram enquanto isso e são
+  amostradas girando: no `spu_lockline_lock`, 75–81% das amostras caem no giro, contra 1,8–2,3% de espera medida
+  pela sonda de TSC (15/12). O `GOW3_PROF` não mede corretamente o tempo de espera em travas; para custo de
+  sincronização, vale a sonda de TSC.
+- **Métrica us/execução da wid 4 como critério de triagem (16/12/2026):** varia mais entre rodadas do mesmo exe
+  (41,9–48,1 µs) do que o efeito esperado (−5 a −10%); deixou de ser critério (ver §10).
 
 ## 9. Evolução do desempenho (por protocolo)
 
@@ -152,6 +159,24 @@ Nos 0–30 s do combate a média fica em ~36 q/s, contra 39–42 depois (curva d
 | 10/12/2026 | horda | 38,06 | 16,0 | 41,7 | 20,5 | série cc1, 15 rodadas: referência |
 | 10/12/2026 | Gaia início, God | 38,27 | 23,7 | 37,4 | 5,4 | série cc1, 15 rodadas: referência |
 | 10/12/2026 | Gaia início, Titan | 38,83 | 23,6 | 36,9 | 5,8 | A/A aa5t, 32 rodadas: referência guardada |
+| 17/12/2026 | horda | 39,18 | 17,0 | 39,0 | 16,5 | lado com a E4 do A/B e4 (16 rodadas) |
+| 17/12/2026 | Gaia início, God | 39,22 | 24,6 | 36,2 | 5,0 | lado com a E4 do A/B e4 (16 rodadas) |
 
 Resultados de A/B sem ganho pelo critério (10–11/12/2026): sk3 (núcleos EDGE transpostos), sk3 + runtime com AVX2,
 `vperm` por PSHUFB sozinho. Detalhes no [HISTORICO](../game/HISTORICO.md).
+
+## 10. Triagens e séries de 16–17/12/2026 (executor da wid 4 e proteção do módulo)
+
+**Método de triagem desde 16/12/2026 (Celso):** 4 pares por cenário em ordem balanceada; o q/s pareado é o sinal
+principal (a métrica da wid 4 é só diagnóstico). Média positiva em pelo menos um cenário, sem piora relevante no
+outro, permite considerar o A/B. Piora relevante = média além da margem (1% em q/s; 2% em 1% low, p99 ou quadros
+≥ 50 ms), sem exigir t. Negativos nos dois cenários: arquivar. Conflitantes: analisar. Não se acrescentam pares a
+uma triagem encerrada, e a menor diferença detectável não serve de margem de regressão.
+
+| Data | O que | Comparação | Resultado | Decisão |
+|---|---|---|---|---|
+| 16/12 | W5 (W4 + I1, entrega de jobs à wid 4) | 4 pares Gaia/God x est10; critério da época: wid 4 ≤ 0,95 e q/s não menor | 39,01 x 38,91 q/s; wid 4 razão 0,971 | sem ganho demonstrado; desligado |
+| 16/12 | W7 (E4, executor b260) | 4 pares Gaia/God x est10; critério: wid 4 ≤ 0,92 e q/s não menor | 38,59 x 38,14 q/s (+0,45); razão 0,940 | sem ganho demonstrado (a métrica da wid 4 oscilou na própria base) |
+| 16/12 | W8 (E4b) | idem | 39,88 x 38,62 q/s (+1,26); razão 0,973 | sem ganho demonstrado pelo critério; o Celso levou a E4 ao A/B por exceção, sem reclassificar estas triagens |
+| 17/12 | A/B v1.4 da E4 (16 pares ABBA; base = o mesmo exe sem a chave) | critério: benefício t ≥ 2,5 em um cenário; regressão: q/s −1% ou 1% low/p99/≥ 50 ms +2% com t ≤ −2,5 | horda +0,53 q/s (t 2,99; 13/16), 1% low −0,07, p99 −0,15, ≥ 50 ms 0; Gaia/God +0,65 (t 1,67), 1% low +0,35, p99 −0,43 (t −2,53, melhor), ≥ 50 ms −0,38; fala +0,95 (t 14,7) | benefício cumprido, sem regressão: integrada depois da validação |
+| 17/12 | O2 (proteção do módulo reenviado) | triagem 4 pares por cenário; base = o mesmo exe com `SPU_OVL_PROT_RENDE=0` | horda +0,85 q/s (t 1,42), 1% low +0,26, p99 −0,87, ≥ 50 ms +1,0 (~+7%, pior); Gaia/God −0,46 q/s (−1,17%, t −1,19), 1% low +1,38, p99 −0,99, ≥ 50 ms −2,75 | conflitante (piora além da margem em Gaia no q/s e na horda em ≥ 50 ms): analisada por perfil; desligada, pergunta ao Celso |

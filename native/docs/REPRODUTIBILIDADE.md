@@ -33,6 +33,7 @@ de hoje.
 |---|---|---|---|
 | Sementes dos módulos de job | 02/12/2026 | `--passos sementes`, depois `projeto,compilar` | 1,88 → 18,55 q/s reais (02/12, sem executor nem ganchos) |
 | Constantes do executor Wws (`wws_exec/gow3_wws_const.h`) | 02/12/2026 | `--passos executor`, depois `projeto,compilar` | 18,97 q/s reais com as sementes (02/12); executor com 0 divergências |
+| Constantes do executor da wid 4, forma b260 (`wws_exec/gow3_wws_const_b260.h`) | 17/12/2026 | manual (LEIA-ME, passo 2, "Opcional"): despejos `SPU_WWSDUMP=<arq>,<início>,1500,10` com `GOW3_WWS_EXEC_WIDS=700` em momentos diferentes, depois `native/tools/wws_gera_const_b260.py <despejos> <saída.h>` e `projeto,compilar` | A/B 16 pares no desenvolvimento: +0,53 q/s horda, +0,65 Gaia/God (17/12). O cabeçalho é dado do jogo (moldes da LS): não é publicado; só o gerador |
 | Especificações da fusão de laços (`ciclos.txt`) | 02/12/2026 | `--passos ciclos`, depois `projeto,compilar` | ~+0,6 q/s reais (02/12, contador da época) |
 | Perfil do runtime (`rt.profdata`) | 07/12/2026 | `--runtime-pgo gerar`, rodada de perfil, `llvm-profdata merge`, `--runtime-pgo <perfil>` | ~+1,1 q/s reais (16 pares, 07/12) |
 | Build incremental | 09/12/2026 | automático (`--do-zero` desliga) | o `projeto` troca só os `.cpp` alterados; um build de 5 min caiu para 1 min 42 s (medido uma vez) |
