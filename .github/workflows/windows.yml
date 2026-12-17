@@ -140,6 +140,7 @@ jobs:
           restore-keys: gow3-deps-
 
       - name: Baixar Qt, LLVM, Vulkan SDK e ccache (script do RPCS3)
+        id: deps
         working-directory: rpcs3
         run: |
           .ci/setup-windows.sh
@@ -157,6 +158,7 @@ jobs:
         if: steps.rpcs3bin.outputs.cache-hit != 'true'
 
       - name: Compilar RPCS3 (MSVC, Release x64)
+        id: msbuild
         if: steps.rpcs3bin.outputs.cache-hit != 'true'
         shell: pwsh
         working-directory: rpcs3
@@ -309,12 +311,29 @@ jobs:
             echo
             echo "## Autoteste na máquina de compilação"
             echo '```'; cat selftest_build.txt 2>/dev/null || echo "(autoteste não rodou)"; echo '```'
+            echo
+            echo "## Etapas do RPCS3"
+            echo '```'
+            echo "cache do RPCS3 compilado: ${{ steps.rpcs3bin.outputs.cache-hit || '(não consultado)' }}"
+            echo "dependências (setup-windows.sh): ${{ steps.deps.outcome }}"
+            echo "msbuild: ${{ steps.msbuild.outcome }}"
+            echo "autoteste: ${{ steps.selftest.outcome }}"
+            echo '```'
             if [ -f msbuild.log ]; then
               echo; echo "## RPCS3 (msbuild): erros e fim do log"
               echo '```'; head -1 msbuild.log; grep -E -i "error [A-Z]+[0-9]+|fatal error| error:" msbuild.log | sort -u | head -60; echo "..."; tail -15 msbuild.log; echo '```'
             fi
           } > BUILD_REPORT.md
           cat BUILD_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          # Os logs do job só abrem com login; as anotações saem na API pública (check-runs/<id>/annotations).
+          mkdir -p reports
+          if [ -f msbuild.log ]; then
+            { grep -E -i "error [A-Z]+[0-9]+|fatal error| error:" msbuild.log | sort -u | head -200; echo "--- fim do log"; tail -400 msbuild.log; } > reports/msbuild_erros.txt
+            grep -E -i "error [A-Z]+[0-9]+|fatal error| error:" msbuild.log | sort -u | head -10 | while IFS= read -r ln; do
+              echo "::error title=RPCS3 msbuild::$(echo "$ln" | tr -d '\r' | cut -c1-900)"
+            done
+          fi
+          if [ "${{ steps.deps.outcome }}" = "failure" ]; then echo "::error title=RPCS3 dependências::setup-windows.sh falhou (antes do msbuild)"; fi
 
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('dist/GOW3_PS3_PC_Windows_x64.zip') != ''
