@@ -14,7 +14,7 @@ jogos e, aos poucos, aproveitando os recursos dos computadores atuais. O trabalh
 > **Nenhum arquivo do jogo, firmware ou chave está neste repositório.** Cada pessoa usa a própria cópia do jogo.
 > Projeto sem vínculo com a Sony Interactive Entertainment ou o Santa Monica Studio.
 
-## Onde estamos (17/12/2026)
+## Onde estamos (22/12/2026)
 
 | Área | Estado |
 |---|---|
@@ -34,9 +34,11 @@ RX 9070 XT), com dados que hoje só são gerados lá. Quem compila a partir dest
 número: o último teste de instalação limpa (02/12/2026, outro protocolo, uma só máquina) chegou a ~19. O que falta
 está em [Reprodutibilidade](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/REPRODUTIBILIDADE.md).
 
-**Em que estamos trabalhando agora (17/12/2026):** o código traduzido dos jobs de geometria (EDGE) nos SPUs, que
-ocupa ~41% dessas threads; o primeiro experimento é a alocação de registradores só nas fontes SPU da EDGE. Uma
-mudança na proteção do módulo reenviado (O2) está desligada, à espera de decisão.
+**Em que estamos trabalhando agora (22/12/2026):** um diagnóstico por quadro lento. É um registro de espera e
+despertar, desligado por padrão e nunca usado nas medições, que mostra quem esperou, quanto tempo e quem liberou,
+no PPU, nos SPUs e no GCM. Com ele reconstruímos o caminho crítico de cada quadro e comparamos quadros normais com
+lentos; o próximo candidato sai do atraso no quadro (runtime, jobs EDGE ou colisão do PPU). A mudança na proteção do
+módulo reenviado (O2) foi ao A/B oficial e não demonstrou ganho (+0,6 e +0,7 q/s, t 1,90 e 1,49): continua desligada.
 
 Números, componentes ligados, experimentos em andamento e problemas abertos: [Estado atual](https://github.com/celsomatosjunior/GOWPS3/blob/native-recomp/native/docs/ESTADO_ATUAL.md).
 
