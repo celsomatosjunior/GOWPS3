@@ -2808,6 +2808,26 @@ continua encerrada.
 derramamento para a pilha e 10% pshufb. A função mais quente é um laço com pipeline de software (16 leituras da LS
 por volta, ~100 registradores SPU vivos para 16 registradores x86).
 
+### 17–22/12/2026: A/B oficial da O2 (neutro), cancelamento seguro, passo jobs e registro de espera.
+
+**O2 no A/B oficial (v1.4, 16 pares ABBA por cenário, contra a exe_e4i, sem sondas).** Autorizado pelo Celso por
+exceção, com o critério registrado antes da primeira rodada (benefício: t ≥ 2,5 em pelo menos um cenário; regressão:
+q/s −1%; 1% low, p99 e quadros ≥ 50 ms +2%; t ≤ −2,5). A série parou em 17/12 na 55ª de 64 rodadas e foi completada em
+21/12 com as rodadas que faltavam, na mesma ordem (decisão do Celso). Horda: +0,60 q/s (38,57 → 39,17), t +1,90.
+Gaia/God: +0,69 q/s (38,61 → 39,30), t +1,49; p99 −0,6 ms; quadros ≥ 50 ms 5,2 → 5,5 por rodada (t +0,58). Nenhum
+cenário chegou a t ≥ 2,5: **não integrada**; continua desligada, candidata do pacote por acúmulo.
+
+**Builder.** Cancelamento seguro (Job Object no Windows, publicação só depois do sucesso, `--retomar`) e o passo
+`jobs` (módulos de job gerados da cópia do usuário, com cobertura). O roteiro `GOW3_JOBS_ROTEIRO=horda` carrega o
+AUTOSAVE para a captura incluir o combate; ainda não testado no jogo. A região que o `baf5d88ebb3b` executa no
+interpretador são cópias de três rotinas curtas do EBOOT; ela é fria (1,0–1,8 ms de SPU por quadro, longe do flip) e
+fica só como pendência de cobertura.
+
+**Próximo: diagnóstico por quadro lento.** Um registro de espera e despertar (`PS3_WTRACE`, desligado por padrão,
+nunca em A/B) com relógio TSC. Ele anota o objeto e a thread de cada espera e de cada sinal do PPU, das SPUs (DMA,
+trava de linha, PUTLLC repetido) e do GCM (flip, FIFO). Serve para reconstruir o caminho crítico por quadro e
+comparar quadros normais com lentos. O próximo candidato sai do atraso no quadro, não do tempo de CPU.
+
 ## Instruções antigas (outubro de 2026), mantidas como registro
 
 > Não valem mais. As instruções atuais estão no [LEIA-ME](LEIA-ME.md).

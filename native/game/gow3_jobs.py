@@ -45,7 +45,42 @@ def roteiro_padrao(segundos: int) -> str:
     return ",".join(ev)
 
 
+# Roteiro "horda" (GOW3_JOBS_ROTEIRO=horda): carrega o save mais recente, que precisa ser o AUTOSAVE de um ponto de combate
+# (no desenvolvimento, o da horda da referência do benchmark). A sequência é a do guia do benchmark (BAIXO 2 s depois do
+# menu, X aos 5, 10, 15 e 20 s; ataques a partir de 16 s), em tempo fixo: o menu aparece aos 13,0-13,5 s (30 de 30
+# inicializações, 17/12), então os tempos são menu + 13,5 s, com folga de 3 s ou mais entre teclas.
+def roteiro_horda(segundos: int, menu_s: float = 13.5) -> str:
+    ev = [f"{menu_s + 2:.1f}:0x0040"] + [f"{menu_s + d:.1f}:0x4000" for d in (5, 10, 15, 20)]
+    golpes = ["0x8000", "0x8000", "0x1000"]
+    t, i = menu_s + 16, 0
+    passo = max(1.0, (segundos - 2 - t) / (256 - len(ev) - 4))   # o PAD_SCRIPT guarda 256 eventos: espaça até o fim
+    while t < segundos - 2 and len(ev) < 256:
+        if all(abs(t - (menu_s + d)) > 0.6 for d in (5, 10, 15, 20)):
+            ev.append(f"{t:.1f}:{golpes[i % 3]}"); i += 1
+        t += passo
+    return ",".join(ev)
+
+
+def save_mais_recente(work: Path) -> str | None:
+    sd = work / "gamedata" / "dev_hdd0" / "home" / "00000001" / "savedata"
+    sfos = sorted(sd.glob("*/PARAM.SFO"), key=lambda p: p.stat().st_mtime, reverse=True) if sd.is_dir() else []
+    return sfos[0].parent.name if sfos else None
+
+
+def roteiro_falhou(escolha: str, sinais: dict) -> str | None:
+    """O roteiro horda só vale se o log mostra o carregamento do AUTOSAVE (e o menu antes dele)."""
+    if escolha != "horda":
+        return None
+    if not sinais.get("menu"):
+        return "roteiro horda: a rodada não chegou ao menu (veja logs/rodar.log); captura marcada como falha"
+    if not sinais.get("carrega_autosave"):
+        return ("roteiro horda: o log não mostra o carregamento do AUTOSAVE (LOAD complete for 'BCES00510-AUTOSAVE'); "
+                "captura marcada como falha, sem sementes")
+    return None
+
+
 SINAIS = {"menu": r"cellSaveData\] ListAutoLoad", "jogo_novo": r"SAVE dir=.BCES00510-AUTOSAVE",
+          "carrega_autosave": r"LOAD complete for 'BCES00510-AUTOSAVE'",
           "carregamento": r"CINEMATICS/PSDNINT", "roteiro": r"\[cellPad\] PAD_SCRIPT:"}
 
 
@@ -150,7 +185,15 @@ def step_jobs(args, work: Path, state: dict, progress, rodar, run, StepError):
 
     # captura pelo roteiro
     pcs, falhas = rel_dir / "interp_pcs.txt", rel_dir / "sem_destino.txt"
-    roteiro = os.environ.get("GOW3_JOBS_ROTEIRO") or roteiro_padrao(args.segundos_jobs)
+    escolha = os.environ.get("GOW3_JOBS_ROTEIRO", "")
+    if escolha == "horda":
+        recente = save_mais_recente(work)
+        if not recente or not recente.endswith("-AUTOSAVE"):
+            raise StepError(f"roteiro horda: o save mais recente em {work}\\gamedata precisa ser o AUTOSAVE de um ponto "
+                            f"de combate (é {recente or 'nenhum'})")
+        roteiro = roteiro_horda(args.segundos_jobs)
+    else:
+        roteiro = escolha or roteiro_padrao(args.segundos_jobs)
     if getattr(args, "jobs_reusar_captura", False):
         if not pcs.is_file() or not (work / "logs" / "rodar.log").is_file():
             raise StepError(f"--jobs-reusar-captura: não há captura anterior em {rel_dir}")
@@ -173,6 +216,16 @@ def step_jobs(args, work: Path, state: dict, progress, rodar, run, StepError):
                     os.environ[k] = v
     log = (work / "logs" / "rodar.log").read_text(encoding="utf-8", errors="replace")
     sinais = {k: bool(re.search(rx, log)) for k, rx in SINAIS.items()}
+    falha_horda = roteiro_falhou(escolha, sinais)
+    if falha_horda:
+        # antes das sementes: uma captura que não chegou ao combate não soma nada nem é reaproveitada
+        (rel_dir / "cobertura.json").write_text(json.dumps(
+            {"hora": time.strftime("%Y-%m-%d %H:%M:%S"), "roteiro": escolha, "falha": falha_horda,
+             "sinais_do_roteiro": sinais}, indent=1, ensure_ascii=False), encoding="utf-8")
+        for f in (pcs, falhas):
+            if f.is_file():
+                f.replace(f.with_name(f.stem + ".falha" + f.suffix))
+        raise StepError(falha_horda)
     cob = cobertura(elf, mani, pcs, falhas)
 
     # sementes: as desta rodada (jobmod_seeds.py reescreve o arquivo dos módulos que tocou) somadas às anteriores

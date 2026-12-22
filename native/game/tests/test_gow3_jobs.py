@@ -37,6 +37,24 @@ class TestJobs(unittest.TestCase):
         self.assertIn("225:0x8000", ev)
         self.assertTrue(all(float(e.split(":")[0]) < 300 for e in ev))
 
+    def test_roteiro_horda(self):
+        ev = J.roteiro_horda(420).split(",")
+        self.assertLessEqual(len(ev), 256)
+        self.assertEqual(ev[:5], ["15.5:0x0040", "18.5:0x4000", "23.5:0x4000", "28.5:0x4000", "33.5:0x4000"])
+        golpes = [float(e.split(":")[0]) for e in ev[5:]]
+        self.assertGreater(golpes[-1], 400)          # os ataques cobrem a rodada inteira
+        self.assertTrue(all(abs(g - x) > 0.5 for g in golpes for x in (18.5, 23.5, 28.5, 33.5)))
+
+    def test_roteiro_horda_falha_sem_autosave(self):
+        ok = {"menu": True, "carrega_autosave": True}
+        self.assertIsNone(J.roteiro_falhou("horda", ok))
+        self.assertIsNone(J.roteiro_falhou("", {"menu": True, "carrega_autosave": False}))
+        self.assertIn("AUTOSAVE", J.roteiro_falhou("horda", {"menu": True, "carrega_autosave": False}))
+        self.assertIn("menu", J.roteiro_falhou("horda", {"menu": False, "carrega_autosave": False}))
+        log = "x [cellSaveData] LOAD complete for 'BCES00510-AUTOSAVE' y"
+        self.assertRegex(log, J.SINAIS["carrega_autosave"])
+        self.assertNotRegex("[cellSaveData] LOAD dir='BCES00510-AUTOSAVE' (", J.SINAIS["carrega_autosave"])
+
     def test_cobertura(self):
         hdr_a = bytes(range(16)); hdr_b = bytes(range(16, 32))
         with tempfile.TemporaryDirectory() as d:
