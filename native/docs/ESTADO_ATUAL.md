@@ -145,7 +145,7 @@ recusa, antes da reserva, tudo o que sai do molde. A/B v1.4 de 16 pares: horda +
 (t 1,67), sem regressão. Validação diferencial isolada, 50 inicializações, combate e saves em
 [VALIDACAO.md](VALIDACAO.md). Triagens anteriores (W5, W7, W8) em [MEDICOES.md](MEDICOES.md), seção 10.
 
-**O2: política da proteção do módulo reenviado (17/12/2026; desligada, à espera de decisão do Celso).** A proteção
+**O2: política da proteção do módulo reenviado (17/12/2026; A/B oficial em 17–21/12: sem ganho demonstrado, desligada).** A proteção
 de página entrava em descanso de 10 s nos slots em que uma DMA de dados cai na primeira página do código, e nesse
 tempo cada reenvio era comparado inteiro (~2,5 GB/s). A O2 só deixa descansar a proteção que não rendeu (< 64
 comparações puladas antes da falta). Pretende preservar o comportamento: o que é pulado continua sendo só o que a
@@ -153,7 +153,7 @@ proteção cobre, e a auditoria (1 em 256) seguiu sem diferença; não está dem
 evidências. Comparação inteira −72%, 30/30 inicializações. Triagem conflitante: horda +0,85 q/s mas quadros ≥ 50 ms
 pior (+1,0 por rodada, ~+7%); Gaia/God −0,46 q/s (−1,17%, além da margem de 1%), com 1% low, p99 e quadros lentos
 melhores. O perfil com e sem a chave em Gaia mostra o memcmp da thread crítica −2,4 pontos e o código dos jobs +12%,
-sem custo novo. Fica fora até a resposta. (A O1, que excluía a página de borda da proteção, piorou e foi arquivada.)
+sem custo novo. O Celso a levou ao A/B oficial v1.4 por exceção (16 pares por cenário contra a exe_e4i): horda +0,60 q/s (t 1,90), Gaia/God +0,69 q/s (t 1,49), sem regressão significativa; o critério de benefício (t ≥ 2,5 em um cenário) não foi cumprido. Fica desligada, candidata do pacote por acúmulo. (A O1, que excluía a página de borda da proteção, piorou e foi arquivada.)
 
 **Cuidado ao ler perfis:** o `GOW3_PROF` suspende cada thread para ler o RIP. Se suspende quem segura uma trava, as
 outras giram durante a suspensão e aparecem girando; por isso ele não mede corretamente a espera em travas (no
@@ -195,10 +195,11 @@ Próximo alvo: o código do job e o runtime de execução fora da trava (40%/54%
   foi reaberta na tarde de 11/12 e uma rodada com toques rápidos de Círculo não abriu a grade; depois foi suspensa,
   com foco só em Gaia, até chegarem saves novos. Não é defeito confirmado do port nem campanha validada.
 
-## 7. Próximos marcos (17/12/2026)
+## 7. Próximos marcos (22/12/2026)
 
 - 30 q/s reais: alcançado em 04/12/2026 no contador da época. 45 e 60 q/s reais: em aberto (meta: 60 estáveis).
-- pa1 fechado (inconclusivo, desligado). E4 integrada (17/12). O2 desligada, com pergunta ao Celso.
+- pa1 fechado (inconclusivo, desligado). E4 integrada (17/12). O2 no A/B oficial: sem ganho demonstrado, desligada (22/12).
+- Agora: diagnóstico por quadro lento (registro de espera e despertar `PS3_WTRACE`, desligado por padrão, nunca em A/B). O próximo candidato sai do caminho crítico por quadro, não do tempo de CPU.
 - Próximo alvo: o código traduzido dos jobs da EDGE (41% das threads da EDGE; nas instruções amostradas, 21%
   derramamento para a pilha e 10% pshufb). Primeiro experimento: alocação de registradores só nas fontes SPU da
   EDGE, validado por reprodução dos jobs, 30 inicializações e triagem.

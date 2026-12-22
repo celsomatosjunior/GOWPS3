@@ -92,6 +92,8 @@ dele) ou pedindo ao seu RPCS3. O projeto não contém chaves; a conversão é fe
    Ou pelo builder (17/12): `--passos jobs --spu-jobs <trabalho>\spu_jobs` com a pasta vazia faz a mesma tradução;
    depois de compilar, `--passos jobs` de novo roda o jogo por um roteiro fixo, grava `<trabalho>\jobs\cobertura.json`
    e retraduz com as sementes. Repita compilar + jobs; a cobertura ainda não converge (ver REPRODUTIBILIDADE.md).
+   Com `GOW3_JOBS_ROTEIRO=horda` (22/12) a captura carrega o AUTOSAVE mais recente, que precisa ser de um ponto de
+   combate, e só vale se o log mostrar o carregamento dele; ainda não foi testada no jogo.
 
 ### 2.5 libsre (LLE seletivo da LFQueue)
 
