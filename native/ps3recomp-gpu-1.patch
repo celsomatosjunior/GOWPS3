@@ -98715,10 +98715,10 @@ index 00000000..cc5c22bc
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/VKDraw.cpp b/gpu/rsx/Emu/RSX/VK/VKDraw.cpp
 new file mode 100644
-index 00000000..de5883a6
+index 00000000..40f4086f
 --- /dev/null
 +++ b/gpu/rsx/Emu/RSX/VK/VKDraw.cpp
-@@ -0,0 +1,1747 @@
+@@ -0,0 +1,1761 @@
 +#include "stdafx.h"
 +#include "../Common/BufferUtils.h"
 +#include "../Program/GLSLCommon.h"
@@ -100465,6 +100465,20 @@ index 00000000..de5883a6
 +	m_rtts.on_write(m_framebuffer_layout.color_write_enabled, m_framebuffer_layout.zeta_write_enabled);
 +
 +	rsx::thread::end();
++
++	// ps3recomp: PS3_RSX_SUBMIT_DRAWS=<n> (default 250; 0: off): send the primary command buffer to the GPU after every
++	// n draws, so it executes a pass while the RSX thread is still recording it. Without it a pass's draws (median
++	// ~400 in God of War III's combat, p90 ~2000) reach the GPU in one submit at the render-target change, and the
++	// SPU post-process reads the surface ~0.4 ms later: the readback waits for the GPU to execute the whole pass.
++	// Same commands in the same order on the same queue: only when the GPU gets them changes (the submit is the one
++	// every flush request already makes mid-pass: render pass and open query are closed and reopened).
++	// Default 250 from an A/B of 16 ABBA pairs in two combat scenes (23/12/2026): +0.9 and +1.3 fps, lower p99 in both.
++	static const u32 submit_draws = [] { const char* e = std::getenv("PS3_RSX_SUBMIT_DRAWS"); return e ? static_cast<u32>(std::atoi(e)) : 250u; }();
++	if (submit_draws && ++m_ps3_draws_since_submit >= submit_draws &&
++		!(m_queue_status & flush_queue_state::flushing) && !vk::is_uninterruptible())
++	{
++		flush_command_queue();
++	}
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/VKFormats.cpp b/gpu/rsx/Emu/RSX/VK/VKFormats.cpp
 new file mode 100644
@@ -101976,10 +101990,10 @@ index 00000000..ea798df1
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/VKGSRender.cpp b/gpu/rsx/Emu/RSX/VK/VKGSRender.cpp
 new file mode 100644
-index 00000000..0102b91e
+index 00000000..922ac3b1
 --- /dev/null
 +++ b/gpu/rsx/Emu/RSX/VK/VKGSRender.cpp
-@@ -0,0 +1,4349 @@
+@@ -0,0 +1,4350 @@
 +#include "Emu/RSX/VK/vkutils/descriptors.h"
 +#include "stdafx.h"
 +#include <cstdio>
@@ -104170,6 +104184,7 @@ index 00000000..0102b91e
 +
 +void VKGSRender::flush_command_queue(bool hard_sync, bool do_not_switch)
 +{
++	m_ps3_draws_since_submit = 0;   // ps3recomp: PS3_RSX_SUBMIT_DRAWS (VKDraw.cpp)
 +	close_and_submit_command_buffer();
 +
 +	if (hard_sync)
@@ -106331,10 +106346,10 @@ index 00000000..0102b91e
 +}
 diff --git a/gpu/rsx/Emu/RSX/VK/VKGSRender.h b/gpu/rsx/Emu/RSX/VK/VKGSRender.h
 new file mode 100644
-index 00000000..c1caa204
+index 00000000..b446d1b3
 --- /dev/null
 +++ b/gpu/rsx/Emu/RSX/VK/VKGSRender.h
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,359 @@
 +#pragma once
 +
 +#include "upscalers/upscaling.h"
@@ -106683,6 +106698,7 @@ index 00000000..c1caa204
 +	bool scaled_image_from_memory(const rsx::blit_src_info& src, const rsx::blit_dst_info& dst, bool interpolate) override;
 +	void notify_tile_unbound(u32 tile) override;
 +
++	u32 m_ps3_draws_since_submit = 0;   // ps3recomp: PS3_RSX_SUBMIT_DRAWS (VKDraw.cpp)
 +	bool on_access_violation(u32 address, bool is_writing) override;
 +#ifdef ANDROID
 +	// ps3recomp: what on_access_violation does for a read, done before the RSX

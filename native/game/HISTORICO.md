@@ -2828,6 +2828,27 @@ nunca em A/B) com relógio TSC. Ele anota o objeto e a thread de cada espera e d
 trava de linha, PUTLLC repetido) e do GCM (flip, FIFO). Serve para reconstruir o caminho crítico por quadro e
 comparar quadros normais com lentos. O próximo candidato sai do atraso no quadro, não do tempo de CPU.
 
+### 23/12/2026: sincronização PPU–RSX; envio da GPU a cada 250 desenhos integrado.
+
+**Onde vai o tempo das leituras da superfície.** Com sondas locais (registro binário de baixo custo, nunca em A/B; a
+interferência medida ficou dentro do ruído) foram separadas as fases de cada falta de página do PPU e das SPUs na
+memória do RSX. A preparação e a cópia GPU → RAM custam quase nada: a leitura é antecipada pelo próprio RSX do
+RPCS3 e, com o passthrough de DMA, a GPU escreve direto na RAM do jogo. O custo é a espera pela GPU (~1,4 ms por
+quadro, somando as threads): o passe inteiro (mediana ~400 desenhos, p90 ~2000) só chegava à GPU na troca de alvo
+de desenho, e a leitura chegava ~0,4 ms depois. Essa espera acontece com a trava exclusiva do cache de texturas
+presa, e a thread principal e o rsx::thread ficam atrás dela. Quem lê é a pós-produção (MLAA) das SPUs, que percorre
+o quadro inteiro várias vezes por quadro; o sinal de fim do passe sai quando o RSX interpreta a FIFO, antes de a GPU
+executar, por isso leitura parcial ou adiada não é segura. Os picos de 10–27 ms da thread principal no início do
+combate vêm de esperas pela mesma trava durante subidas longas de textura (próximo alvo), não da cópia da superfície.
+
+**`PS3_RSX_SUBMIT_DRAWS=250` (ps3recomp 43f6b467; `=0` desliga).** Envia o buffer de comandos à GPU a cada 250
+desenhos, para ela executar enquanto o RSX ainda grava o passe. Mesmos comandos, na mesma ordem, na mesma fila; o
+envio no meio do passe é o mesmo que cada pedido de leitura já fazia. Mecanismo: espera da GPU −64%, espera do
+rsx::thread pela trava −76%. 30 inicializações e 80 execuções de estabilidade em combate sem ocorrência. A/B v1.4
+(16 pares ABBA por cenário, mesmo exe, chave 0 × 250): horda +0,90 q/s (38,64 → 39,53, t +2,01), p99 −1,09 ms
+(t −2,34); Gaia/God +1,30 q/s (38,58 → 39,89, t +3,42), 1% low +0,93 (t +4,83), p99 −0,91 ms (t −3,51), quadros
+≥ 50 ms 5,8 → 4,1 por rodada (t −3,72). Nenhuma margem de regressão passada. Integrado com padrão 250.
+
 ## Instruções antigas (outubro de 2026), mantidas como registro
 
 > Não valem mais. As instruções atuais estão no [LEIA-ME](LEIA-ME.md).

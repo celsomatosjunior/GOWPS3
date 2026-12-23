@@ -83,6 +83,7 @@ medidas deste projeto rodam pelo `rodar`.
 | Registro de flips no log (`GCM_FLIPCOUNT=1`) | rodar | sem registro | — (diagnóstico) |
 | AVX2/FMA no código PPU (bit a bit igual) | exe (build) | — | `--sem-ppu-avx2` |
 | Relatórios e labels do RSX dentro do lock de linha (corrige a travada do label 0x51) | exe | — | `PS3_RSX_STORE_LOCK=0` |
+| Buffer de comandos do RSX enviado à GPU a cada 250 desenhos (`PS3_RSX_SUBMIT_DRAWS=250`; A/B 23/12: +0,9 e +1,3 q/s, p99 menor) | exe | só na troca de alvo de desenho | `PS3_RSX_SUBMIT_DRAWS=0` |
 | PUT de SPU na FIFO com o salto-para-si da linha por último (corrige o desync da FIFO) | exe | — | `SPU_PUT_HOLE_ORDER=0` |
 | Diagnóstico automático de FIFO, flag do RsxSync e travamento | exe (`gow3_diag.cpp`) | — | `GOW3_DIAG=0` |
 | No tradutor SPU: RZ, `--spu-vivos seguro`, `shufb-inv`, `SPU_CFLT_INT`, `SPU_FCMP_HOST`, `SPU_CFL_CVT`, rotações e gather vetoriais | exe (build) | — | — |
