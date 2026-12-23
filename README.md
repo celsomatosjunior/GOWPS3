@@ -14,7 +14,7 @@ jogos e, aos poucos, aproveitando os recursos dos computadores atuais. O trabalh
 > **Nenhum arquivo do jogo, firmware ou chave está neste repositório.** Cada pessoa usa a própria cópia do jogo.
 > Projeto sem vínculo com a Sony Interactive Entertainment ou o Santa Monica Studio.
 
-## Onde estamos (22/12/2026)
+## Onde estamos (23/12/2026)
 
 | Área | Estado |
 |---|---|
@@ -24,21 +24,23 @@ jogos e, aos poucos, aproveitando os recursos dos computadores atuais. O trabalh
 | Gráficos | ✔ ponte com o RSX do RPCS3 (Vulkan) |
 | Jogo | ◐ testado no início de Gaia e no combate da horda; um save do RPCS3 abre a Tumba de Ares |
 | Saves | ✔ carregar, salvar, continuar depois de morrer e reabrir |
-| Desempenho | ◐ ~39,2 quadros reais por segundo nos dois benchmarks de Gaia, no computador de desenvolvimento (17/12) |
+| Desempenho | ◐ ~39,5–39,9 quadros reais por segundo nos dois benchmarks de Gaia, no computador de desenvolvimento (23/12) |
 | Progressão contínua pela campanha | ○ não testada |
 | Instalação a partir do repositório | ◐ compila e roda; ainda não alcança o desempenho do desenvolvimento |
 | Beta público | ○ não disponível |
 
-**Atenção:** os ~39 quadros por segundo foram medidos no computador de desenvolvimento (Ryzen 9 5950X e Radeon
+**Atenção:** os ~39–40 quadros por segundo foram medidos no computador de desenvolvimento (Ryzen 9 5950X e Radeon
 RX 9070 XT), com dados que hoje só são gerados lá. Quem compila a partir deste repositório ainda não chega a esse
 número: o último teste de instalação limpa (02/12/2026, outro protocolo, uma só máquina) chegou a ~19. O que falta
 está em [Reprodutibilidade](native/docs/REPRODUTIBILIDADE.md).
 
-**Em que estamos trabalhando agora (22/12/2026):** um diagnóstico por quadro lento. É um registro de espera e
-despertar, desligado por padrão e nunca usado nas medições, que mostra quem esperou, quanto tempo e quem liberou,
-no PPU, nos SPUs e no GCM. Com ele reconstruímos o caminho crítico de cada quadro e comparamos quadros normais com
-lentos; o próximo candidato sai do atraso no quadro (runtime, jobs EDGE ou colisão do PPU). A mudança na proteção do
-módulo reenviado (O2) foi ao A/B oficial e não demonstrou ganho (+0,6 e +0,7 q/s, t 1,90 e 1,49): continua desligada.
+**Em que estamos trabalhando agora (23/12/2026):** a sincronização entre o PPU e o renderizador (RSX). Medimos onde
+vai o tempo quando o jogo lê de volta as imagens que a GPU desenhou: a cópia em si custa quase nada; o custo era a
+GPU receber o passe inteiro de uma vez e a leitura ter de esperar. Agora os comandos vão para a GPU a cada 250
+desenhos (`PS3_RSX_SUBMIT_DRAWS`, `=0` volta ao antigo): no A/B oficial, +0,9 q/s na horda e +1,3 q/s no início de
+Gaia, p99 menor nos dois e 29% menos quadros ≥ 50 ms em Gaia. Em seguida: os travamentos de 10–40 ms na chegada de
+inimigos, causados pelo mapeamento repetido da memória de vídeo a cada textura nova (candidato em validação,
+desligado por padrão), e uma travada rara na abertura (label 0x51), que vira frente própria.
 
 Números, componentes ligados, experimentos em andamento e problemas abertos: [Estado atual](native/docs/ESTADO_ATUAL.md).
 
@@ -78,6 +80,7 @@ recompilação nativa; só este README é espelhado nele. Veja [docs/GOW3_PS3_PC
 | 17/11 → 08/12/2026 | De ~13 para ~35,7 quadros reais por segundo na luta de referência da época |
 | 09–11/12/2026 | Benchmark novo e congelado, com dois cenários de Gaia: ~38–39 quadros reais por segundo (outro protocolo; não se compara com a linha de cima) |
 | 17/12/2026 | Executor nativo do ModelServerPrep (wid 4): +0,53 q/s na horda (t 2,99) e +0,65 no início de Gaia; ~39,2 quadros reais por segundo nos dois cenários |
+| 23/12/2026 | Comandos enviados à GPU a cada 250 desenhos: +0,9 q/s na horda (t 2,01) e +1,3 no início de Gaia (t 3,42), p99 menor nos dois; ~39,5–39,9 quadros reais por segundo |
 
 Cada passo, com as medidas e os experimentos descartados: [Histórico](native/game/HISTORICO.md). A evolução por
 protocolo: [Medições](native/docs/MEDICOES.md).

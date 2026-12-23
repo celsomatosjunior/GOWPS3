@@ -1,6 +1,6 @@
 # Estado atual do GOW3 nativo
 
-**Atualizado em 17/12/2026.** Este é o único lugar com os números atuais de desempenho, a tabela "Ligado
+**Atualizado em 23/12/2026.** Este é o único lugar com os números atuais de desempenho, a tabela "Ligado
 por padrão" e os problemas conhecidos. Os outros documentos apontam para cá. Como medimos: [MEDICOES.md](MEDICOES.md).
 O diário: [../game/HISTORICO.md](../game/HISTORICO.md).
 
@@ -11,8 +11,11 @@ O diário: [../game/HISTORICO.md](../game/HISTORICO.md).
 > protocolos v1.3/v1.4). Parte do que falta para chegar perto do desenvolvimento ainda não tem gerador. Detalhes em
 > [REPRODUTIBILIDADE.md](REPRODUTIBILIDADE.md).
 
-## 1. Versão funcional (17/12/2026)
+## 1. Versão funcional (17/12/2026; RSX atualizado em 23/12/2026)
 
+- **23/12/2026:** `ps3recomp-gpu-1.patch` regenerado do ps3recomp `43f6b467` (ramo local `roteiro`): envio dos
+  comandos à GPU a cada 250 desenhos (`PS3_RSX_SUBMIT_DRAWS`, padrão 250, `=0` desliga). O executável de referência
+  das próximas triagens é o EST10 com essa mudança; as medidas da tabela da seção 2 são do lado "variante" do A/B.
 - **GOWPS3:** ramo `native-recomp`, publicado em 17/12/2026 com o executor nativo do ModelServerPrep (E4, commit
   `88da0d1`; ver seção 4). Antes disso o código nativo não mudava desde o `ed77353` de 11/12. O ramo `main` do GOWPS3 é a
   etapa do launcher; só o README é espelhado nele. O código nativo está no `native-recomp` (e no `main` do
@@ -32,6 +35,8 @@ Protocolo v1.4, cache de shaders quente, executável de referência. São refer�
 | Gaia, início em Novo Jogo (God) | 10/12/2026, cc1 (15 rodadas) | 38,27 | 23,7 | 37,4 | 5,4 |
 | Gaia, horda, com a E4 | 17/12/2026, A/B e4 (16 rodadas do lado com a chave) | 39,18 | 17,0 | 39,0 | 16,5 |
 | Gaia, Novo Jogo (God), com a E4 | 17/12/2026, A/B e4 (16 rodadas do lado com a chave) | 39,22 | 24,6 | 36,2 | 5,0 |
+| Gaia, horda, com o envio a cada 250 desenhos | 23/12/2026, A/B sdab (16 rodadas do lado com a chave) | 39,53 | 17,0 | 38,4 | 16,8 |
+| Gaia, Novo Jogo (God), com o envio a cada 250 desenhos | 23/12/2026, A/B sdab (16 rodadas do lado com a chave) | 39,89 | 24,8 | 36,0 | 4,1 |
 
 As duas linhas de 17/12 vêm do lado "variante" do A/B da E4 (mesmo binário do `exe_e4i` com a chave ligada; ver
 [MEDICOES.md](MEDICOES.md), seção 10). Não se comparam diretamente às de 10/12 (outra série, outro dia).
@@ -196,11 +201,12 @@ Próximo alvo: o código do job e o runtime de execução fora da trava (40%/54%
   foi reaberta na tarde de 11/12 e uma rodada com toques rápidos de Círculo não abriu a grade; depois foi suspensa,
   com foco só em Gaia, até chegarem saves novos. Não é defeito confirmado do port nem campanha validada.
 
-## 7. Próximos marcos (22/12/2026)
+## 7. Próximos marcos (23/12/2026)
 
 - 30 q/s reais: alcançado em 04/12/2026 no contador da época. 45 e 60 q/s reais: em aberto (meta: 60 estáveis).
 - pa1 fechado (inconclusivo, desligado). E4 integrada (17/12). O2 no A/B oficial: sem ganho demonstrado, desligada (22/12).
-- Agora: diagnóstico por quadro lento (registro de espera e despertar `PS3_WTRACE`, desligado por padrão, nunca em A/B). O próximo candidato sai do caminho crítico por quadro, não do tempo de CPU.
+- 23/12: envio dos comandos à GPU a cada 250 desenhos integrado (`PS3_RSX_SUBMIT_DRAWS=250`; A/B: +0,9 e +1,3 q/s, p99 menor). Em validação: importar a memória de vídeo inteira na inicialização da ponte (`PS3_RSX_DMA_VIDEO_PREMAP`, desligado), contra os travamentos de 10–40 ms na chegada de inimigos. Frente seguinte: travada rara do label 0x51 na abertura.
+- Antes (22/12): diagnóstico por quadro lento (registro de espera e despertar `PS3_WTRACE`, desligado por padrão, nunca em A/B). O próximo candidato sai do caminho crítico por quadro, não do tempo de CPU.
 - Próximo alvo: o código traduzido dos jobs da EDGE (41% das threads da EDGE; nas instruções amostradas, 21%
   derramamento para a pilha e 10% pshufb). Primeiro experimento: alocação de registradores só nas fontes SPU da
   EDGE, validado por reprodução dos jobs, 30 inicializações e triagem.

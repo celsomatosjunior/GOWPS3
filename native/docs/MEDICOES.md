@@ -161,6 +161,8 @@ Nos 0–30 s do combate a média fica em ~36 q/s, contra 39–42 depois (curva d
 | 10/12/2026 | Gaia início, Titan | 38,83 | 23,6 | 36,9 | 5,8 | A/A aa5t, 32 rodadas: referência guardada |
 | 17/12/2026 | horda | 39,18 | 17,0 | 39,0 | 16,5 | lado com a E4 do A/B e4 (16 rodadas) |
 | 17/12/2026 | Gaia início, God | 39,22 | 24,6 | 36,2 | 5,0 | lado com a E4 do A/B e4 (16 rodadas) |
+| 23/12/2026 | horda | 39,53 | 17,0 | 38,4 | 16,8 | lado com o envio a cada 250 desenhos do A/B sdab (16 rodadas; base 38,64) |
+| 23/12/2026 | Gaia início, God | 39,89 | 24,8 | 36,0 | 4,1 | lado com o envio a cada 250 desenhos do A/B sdab (16 rodadas; base 38,58) |
 
 Resultados de A/B sem ganho pelo critério (10–11/12/2026): sk3 (núcleos EDGE transpostos), sk3 + runtime com AVX2,
 `vperm` por PSHUFB sozinho. Detalhes no [HISTORICO](../game/HISTORICO.md).
